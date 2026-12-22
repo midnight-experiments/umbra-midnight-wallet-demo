@@ -94,6 +94,8 @@ button:disabled, fieldset:disabled button { opacity: 0.4; cursor: not-allowed; }
 .primary { width: 100%; background: var(--white); border-color: var(--white); color: var(--midnight-black); }
 .primary:hover:not(:disabled) { background: var(--gray-200); }
 .small { font-size: 14px; padding: 9px 16px; }
+.link { padding: 6px 8px; border: 0; border-radius: var(--radius-xs); font-size: var(--text-caption); font-weight: var(--weight-regular); color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
+.link:hover:not(:disabled) { color: var(--text-primary); }
 
 /* A value shown short: a click copies the whole of it */
 .chip { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; padding: 6px 10px; margin: -6px -10px; border: 0; border-radius: var(--radius-xs); text-align: left; }
@@ -139,6 +141,7 @@ dd { margin: 0; }
 .send fieldset { display: grid; gap: var(--space-4); }
 .send label > * { margin-top: 6px; }
 .send label > span { margin: 0; }
+.send .link { align-self: center; margin-top: var(--space-3); }
 .callout { padding: 12px 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--hover); color: var(--text-primary); overflow-wrap: anywhere; }
 .callout.good { border-color: rgba(47, 191, 113, 0.4); background: rgba(47, 191, 113, 0.12); }
 .callout.bad { border-color: rgba(229, 72, 77, 0.45); background: rgba(229, 72, 77, 0.12); }

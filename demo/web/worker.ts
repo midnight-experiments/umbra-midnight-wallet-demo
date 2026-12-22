@@ -18,13 +18,14 @@ import { WasmProver } from '@midnightntwrk/wallet-sdk/prover-client/effect';
 import { EnvelopeError, openWalletStore } from '@midnightntwrk/wallet-sdk-umbradb-sync';
 import { mnemonicToSeedSync, validateMnemonic } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english.js';
-import { night, registerForDust, type Sent, sendShielded, sendUnshielded } from '../src/wallet/act.ts';
+import { night, payFor, registerForDust, type Sent, sendShielded, sendUnshielded } from '../src/wallet/act.ts';
 import type { Network } from '../src/wallet/networks.ts';
 import { referenceWallet } from '../src/wallet/reference.ts';
 import type { HarnessWallet } from '../src/wallet/types.ts';
 import { umbradbWallet } from '../src/wallet/umbradb.ts';
 import { addressesFrom } from './addresses.ts';
 import { type Ask, type Balance, type FromWorker, type LiveState, type Part, safeText, type Start, type ToWorker } from './messages.ts';
+import { accountAddress, depositProver, readAccount, verifierKeyFrom } from './passport.ts';
 
 const tell = (message: FromWorker): void => self.postMessage(message);
 const addresses = addressesFrom(import.meta.env);
@@ -166,6 +167,8 @@ const open = async ({ words, kind, keysUrl }: Start): Promise<(ask: Ask) => Prom
   return async (ask) => {
     switch (ask.do) {
       case 'send': {
+        if (accountAddress(ask.to) !== undefined)
+          throw new Error("This is a contract's address, which a send cannot pay. For a Passport account, use “Send to a Passport instead”");
         const address = MidnightBech32m.parse(ask.to.trim());
         const amount = BigInt(ask.amount);
         setStep(`send ${ask.part}`);
@@ -174,6 +177,31 @@ const open = async ({ words, kind, keysUrl }: Start): Promise<(ask: Ask) => Prom
             ? sendUnshielded(wallet, address.decode(UnshieldedAddress, networkId), ask.type, amount)
             : sendShielded(wallet, address.decode(ShieldedAddress, networkId), ask.type, amount);
         return sentText(await sent.finally(() => setStep('following')));
+      }
+      case 'deposit': {
+        const address = accountAddress(ask.to);
+        if (address === undefined) throw new Error('A Passport account has an address of 64 characters, 0 to 9 and a to f');
+        setStep(`deposit ${ask.part}`);
+        const { state } = latest;
+        if (state === undefined) throw new Error('The wallet is still opening');
+        const amount = BigInt(ask.amount);
+        const held = balancesOf(state).find(({ part, type }) => part === ask.part && type === ask.type);
+        if (held === undefined || BigInt(held.available) < amount) throw new Error('The wallet does not hold that much to send now');
+        const { coinPublicKey, encryptionPublicKey } = state.shielded;
+        const call = async (): Promise<Uint8Array> => {
+          // midnight-js and the contract load with the first deposit.
+          const [{ depositCall }, account, prover] = await Promise.all([
+            import('../contract/passport.ts'),
+            readAccount(kind, addresses, address),
+            depositProver(WasmProver.makeV9KeyMaterialProvider({ source: keysUrl }), keysUrl),
+          ]);
+          return depositCall(
+            { address, part: ask.part, type: ask.type, amount },
+            { ...account, networkId, coinPublicKey: coinPublicKey.toHexString(), encryptionPublicKey: encryptionPublicKey.toHexString(), verifierKey: verifierKeyFrom(keysUrl), prover },
+          );
+        };
+        const { identifier, ms } = await payFor(wallet, call).finally(() => setStep('following'));
+        return `Sent to the Passport: in a block after ${seconds(ms.submitted)}. Transaction ${identifier}`;
       }
       case 'register':
         setStep('register for Dust');

@@ -1,8 +1,8 @@
 /**
  * Drives the built page in the installed Chrome (or Firefox: BROWSER=firefox), with a throwaway profile, and prints what it shows:
  *   PUPPETEER=<folder of puppeteer-core> node web/check.mjs <url> <file with the words, or "new"> <step>...
- * Steps: start (UmbraDB), classic, register, send-unshielded=<amount>, send-shielded=<amount>, save, forget, stop, wait=<s>, reload,
- * shot=<file>. A send goes to the wallet's own address, so it works on any chain; the page itself decides which.
+ * Steps: start (UmbraDB), classic, register, send-unshielded=<amount>, send-shielded=<amount>, passport-unshielded=<amount>,
+ * passport-shielded=<amount> (to the account PASSPORT names), save, forget, stop, wait=<s>, reload, shot=<file>. A send goes to the wallet's own address, so it works on any chain; the page itself decides which.
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -57,15 +57,16 @@ try {
       await page.click('#start .primary');
       await page.waitForSelector('article');
       await settled(Number(process.env.LIMIT ?? 60) * 1000);
-    } else if (name.startsWith('send-')) {
-      const part = name.slice(5);
+    } else if (/^(?:send|passport)-/.test(name)) {
+      const [to, part] = name.split('-');
       await settled(60_000);
-      await page.$eval('.send', (form, [part, amount]) => {
+      if ((await page.$eval('.send', (form) => form.dataset.to === 'passport')) !== (to === 'passport')) await page.click('.other-send');
+      await page.$eval('.send', (form, [part, amount, account]) => {
         form.elements.token.value = [...form.elements.token.options].find((option) => option.value.startsWith(part)).value;
         form.elements.amount.value = amount;
-        form.elements.to.value = document.querySelector(`[data-address=${part}] .chip`).dataset.value;
+        form.elements.to.value = account ?? document.querySelector(`[data-address=${part}] .chip`).dataset.value;
         form.requestSubmit();
-      }, [part, value]);
+      }, [part, value, to === 'passport' ? process.env.PASSPORT : null]);
       await answered(400_000);
       say('answered', await page.$eval('.answer', (answer) => answer.textContent));
       await settled(60_000);

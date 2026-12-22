@@ -14,7 +14,7 @@ const rules: readonly Rule[] = [
   ['umbradb', /^GET$/, /^\/chain\/blocks\?from&include&skip&to$/, 'the days the wallet has an old shielded movement in'],
   ['umbradb', /^GET$/, /^\/chain\/transaction\?identifier$/, 'one identifier of a transaction the wallet prepared'],
   ['umbradb', /^GET$/, /^\/chain\/parameters$/, 'nothing of the wallet'],
-  ['umbradb', /^GET$/, /^\/contracts\/state\?address$/, 'a contract somebody looks at (asked by the contract run, not by the package)'],
+  ['umbradb', /^GET$/, /^\/contracts\/state\?address$/, 'the contract a transaction is for (asked by the demo, not by the package)'],
   ['umbradb', /^GET$/, /^\/chain\/parameters\?height$/, 'a height: of the spend file (the same for every wallet), or a transaction being prepared'],
   ['umbradb', /^GET$/, /^\/unshielded\/(?:outputs|changes)\?/, 'the unshielded address'],
   ['umbradb', /^GET$/, new RegExp(`^/${area}/(?:\\d+/)?manifest$`), 'a client syncs, or prepares a transaction'],

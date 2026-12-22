@@ -62,7 +62,11 @@ export default defineConfig(({ mode }) => {
   return {
     root,
     base: './',
-    resolve: { alias: { 'web-worker': join(root, 'proof-worker.ts') } },
+    resolve: {
+      alias: { 'web-worker': join(root, 'proof-worker.ts') },
+      // `../contract` has its packages apart; the ledgers are the wallet's own, 21 MB each of the two copies otherwise.
+      dedupe: ['@midnightntwrk/ledger-v8', '@midnightntwrk/ledger-v9'],
+    },
     plugins: [wasm(), sdkProver(), headersFile(headers)],
     worker: { format: 'es', plugins: () => [wasm(), sdkProver()] },
     build: { target: 'esnext', outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 4_000 },

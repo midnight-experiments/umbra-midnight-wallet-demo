@@ -86,13 +86,14 @@
               </div>
             </section>
             <form class="panel send" autocomplete="off">
-              <h3>Send</h3>
+              <h3 class="send-title">Send</h3>
               <fieldset>
                 <label>Token <select name="token" required></select></label>
                 <label><span class="amount-label">Amount</span> <input name="amount" required pattern="[1-9][0-9]*" inputmode="numeric" placeholder="0" /></label>
-                <label>To <input name="to" class="mono" required spellcheck="false" placeholder="Address" /></label>
+                <label><span class="to-label">To</span> <input name="to" class="mono" required spellcheck="false" placeholder="Address" /></label>
                 <button class="primary">Send</button>
               </fieldset>
+              <button type="button" class="link other-send">Send to a Passport instead</button>
             </form>
           </div>
           <p class="answer callout" aria-live="polite" hidden></p>

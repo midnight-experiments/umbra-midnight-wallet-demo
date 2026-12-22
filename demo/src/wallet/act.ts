@@ -63,6 +63,10 @@ export const sendShielded = (from: HarnessWallet, to: ShieldedAddress, type: str
     from.facade.transferTransaction([{ type: 'shielded', outputs: [{ amount, type, receiverAddress: to }] }], { ttl: ttl(minutes) }),
   );
 
+/** Pays for a contract's transaction, proved and given as bytes: the tokens it takes, and its fee. */
+export const payFor = (from: HarnessWallet, transaction: () => Promise<Uint8Array>, minutes?: number): Promise<Sent> =>
+  send(from, async () => from.facade.balanceUnboundTransaction(from.facade.adoptTransaction(await transaction(), 'Unbound'), { ttl: ttl(minutes) }));
+
 /** Registers every NIGHT output not registered yet, once the Dust it will have made pays the fee. */
 export const registerForDust = async (wallet: HarnessWallet): Promise<Sent> => {
   const state = await waitFor(wallet, 'NIGHT to register', (held) =>

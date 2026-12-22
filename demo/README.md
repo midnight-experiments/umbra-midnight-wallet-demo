@@ -20,6 +20,8 @@ whole. The look is the Midnight design system's (`web/design/README.md`).
 
 ```bash
 node web/fetch-keys.mjs      # once: the public proving keys, into web/public/keys
+(cd contract && npm ci --ignore-scripts)      # once: midnight-js, for the deposits into a Passport
+contract/passport/build.sh      # once: the keys of those deposits (`compact update 0.36.1` first)
 cd web && ../../midnight-wallet/node_modules/.bin/vite build      # writes web/dist
 ```
 
@@ -42,7 +44,7 @@ Put `web/dist` on any host that serves files over https, at the root or in a fol
   allows a list of origins; an origin that is not on it reads "UmbraDB did not answer".
 - **Headers**: `dist/_headers` holds them for Cloudflare Pages and Netlify; another host needs the same ones set its own
   way. They limit the page to the wallet's servers and isolate it, which gives the first scan its threads.
-- **Proving keys**: `web/public/keys` (12 public files, 30 MB) goes along, as their own host answers no page. The page
+- **Proving keys**: `web/public/keys` (19 public files, 42 MB) goes along, as their own host answers no page. The page
   loads one when a proof needs it and checks it against the hash the ledger declares.
 
 Build settings, all optional: `VITE_UMBRADB_URL` (`https://preprod.umbradb.com`), `VITE_NODE_URL`, `VITE_INDEXER_URL`,
@@ -51,6 +53,19 @@ the private inputs of every proof.
 
 In the page, a transfer of NIGHT proves in 10 s (Chrome) to 23 s (Firefox), a shielded one in 102 s and with up to 2.6 GB of memory
 (Chrome): one proof at a time (`web/proof-worker.ts`), as the SDK's prover starts all at once and Chrome closed the page.
+
+### Sending to a Passport
+
+A Midnight Passport account is a contract, and a normal send cannot pay a contract. "Send to a Passport instead" takes the
+account's contract address and calls its `deposit_unshielded` or `deposit_shielded`; the wallet pays for the call, proves
+it and submits it like any other transaction. A shielded deposit carries a note with the coin, encrypted to the account's
+key: the owner finds the coin through it.
+
+- The page reads the account from the wallet's own server and refuses, before anything is spent, a contract that is not a
+  Passport account, one with other deposit circuits than the page has keys for, and one its owner has not finished.
+- `contract/passport/deposit.compact` holds the two circuits alone. `build.sh` checks their keys against the hashes the
+  Passport SDK 0.1.0-beta.0 publishes; an account of another version needs its own.
+- With `VITE_PROOF_SERVER_URL` there is no such link: the SDK gives a proof server no keys for a contract's circuits.
 
 ### Checking it
 
@@ -71,6 +86,7 @@ fail there, everything else works.
 | `UMBRA_NETWORK=localnet UMBRA_LABEL=mismatch node src/launch.ts mismatch` | Test chain: an output whose ciphertext names another coin, next to an honest payment (question 8) |
 | `… UMBRA_SEED_FILE=state/localnet/genesis.seed … contract` | Test chain: deploys a counter contract and calls it (`npm install` in `contract/` first) |
 | `… UMBRA_SEED_FILE=state/localnet/genesis-3.seed … fees 12` | Test chain: fees from a Dust state that many minutes old |
+| `… UMBRA_SEED_FILE=state/localnet/genesis.seed … passport deploy`, then `… passport read <identifier>…` | Test chain: an account like a Passport's, to pay from the page (`PASSPORT=<address> node web/check.mjs … passport-shielded=70`), and what its owner finds |
 | `… saved` | Test chain: a saved wallet loaded with and without coins that came meanwhile |
 | `browser/run.sh chrome chrome-gpu 'network=localnet&wallet=genesis&send=1&scan=gpu'` | The wallet in a browser's worker (`firefox`, `safari`; `scan=cpu`); `(cd browser && ../../midnight-wallet/node_modules/.bin/vite build)` first |
 

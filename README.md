@@ -19,6 +19,8 @@ yarn turbo run dist --filter=@midnightntwrk/wallet-sdk-umbradb-sync --filter=@mi
 
 ln -s ../midnight-wallet/node_modules demo/node_modules
 node demo/web/fetch-keys.mjs
+(cd demo/contract && npm ci --ignore-scripts)
+compact update 0.36.1 && demo/contract/passport/build.sh
 cd demo/web && ../../midnight-wallet/node_modules/.bin/vite build
 ```
 

@@ -1,0 +1,79 @@
+{
+  "manifest-version": "1",
+  "compiler-version": "0.36.1",
+  "compiler-commit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 11835,
+      "hash": "f7e4d1c19dfcca29786d08d9ebfdb92c2ac2df8007d6f69692995c72fd5528d0"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 5262,
+      "hash": "4d1de7811a58417b02adaca91e75cccd43370320ba009f81f8159dea9f6777ab"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 169495,
+      "hash": "4d763413d9f08bfa56ae46e406aa892c83b9b8d034ee0de2a183636f5f6a76b3"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 4303,
+      "hash": "d0cfbce9d610b5c862d052a29a509ff3cc834ea6644ac86d1ff543839f58d256"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "deposit_shielded.bzkir": {
+      "type": "file",
+      "size": 1652,
+      "hash": "e61e8dd6f86999518f5d9dfe5d09f63c172f989e8eed3ccf5d90e43a7ab81951"
+    },
+    "deposit_shielded.zkir": {
+      "type": "file",
+      "size": 5871,
+      "hash": "9b4af24b42dce2987835aa08b517835015e5e08db893c783088e6f0ffe7943cc"
+    },
+    "deposit_unshielded.bzkir": {
+      "type": "file",
+      "size": 1654,
+      "hash": "b64d5d0243053a4b383493835a3a2412e09c89248d351076c5097f528eb7e2f8"
+    },
+    "deposit_unshielded.zkir": {
+      "type": "file",
+      "size": 4975,
+      "hash": "e1384ddb55763bd0a3226bbad3337b83a4e076087f212dbe0281e6db671dce1d"
+    }
+  },
+  "keys": {
+    "type": "directory",
+    "deposit_shielded.prover": {
+      "type": "file",
+      "size": 11278212,
+      "hash": "0c63768a2206101b86d8bfc49f7a55d3cdd230afa6a28f61964f160082a519cb"
+    },
+    "deposit_shielded.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "18caf9ffc1ea3271c340f97ee5433598b796a64fadcc1fb7bb5c65868574d328"
+    },
+    "deposit_unshielded.prover": {
+      "type": "file",
+      "size": 446790,
+      "hash": "d8409e37efa3f142a8c9fb44a7a4c25397312317f9cf28f1243c1bba887f56a3"
+    },
+    "deposit_unshielded.verifier": {
+      "type": "file",
+      "size": 1353,
+      "hash": "bb4421a5909564377d15f0756299bef99740089b842e8d9796ad2d3d75831de9"
+    }
+  }
+}

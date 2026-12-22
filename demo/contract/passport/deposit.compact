@@ -1,0 +1,96 @@
+// The two deposits of a Midnight Passport account (midnightntwrk/passport, contract/contracts/account.compact, Apache-2.0),
+// without the rest of that contract, whose proving keys are 12 GB. A circuit's keys depend on the circuit and on
+// the ledger's fields, their order and their types, so all of the account's fields are here; `build.sh` checks that the
+// files are the ones the Passport SDK 0.1.0-beta.0 publishes the hashes of. The constructor is not the account's: it
+// makes an account to test with.
+pragma language_version >= 0.17.0;
+
+import CompactStandardLibrary;
+
+export ledger round: Uint<64>;
+export ledger enc_key: Bytes<32>;
+export ledger inbox: Map<Uint<64>, Bytes<192>>;
+export ledger inbox_count: Uint<64>;
+export ledger unshielded_balances: Map<Bytes<32>, Uint<128>>;
+export ledger spec_version: Uint<32>;
+export ledger devices: Set<Bytes<32>>;
+export ledger device_epoch: Uint<32>;
+export ledger device_count: Uint<8>;
+export ledger auth_nonce: Uint<64>;
+export ledger boot: Bytes<32>;
+export ledger booted: Boolean;
+export struct GrantScope {
+  op_withdraw_unshielded:           Boolean;
+  op_withdraw_shielded:             Boolean;
+  op_withdraw_shielded_to_contract: Boolean;
+  read:                             Boolean;
+  object_commit:                    Bytes<32>;
+  per_call_cap:                     Uint<128>;
+  cap:                              Uint<128>;
+  expires_at:                       Uint<64>;
+  rp_commit:                        Bytes<32>;
+  read_pk_hash:                     Bytes<32>;
+  window_len:                       Uint<64>;
+  window_cap:                       Uint<128>;
+  caller_commit:                    Bytes<32>;
+}
+
+export struct GrantRecord {
+  epoch:         Uint<32>;
+  gen:           Uint<32>;
+  issued_at:     Uint<64>;
+  nonce:         Uint<64>;
+  spent_commit:  Bytes<32>;
+  window_start:  Uint<64>;
+  window_spent:  Uint<128>;
+  active:        Boolean;
+  scope:         GrantScope;
+}
+export ledger grants: Map<Bytes<32>, GrantRecord>;
+export ledger grant_generation: Uint<32>;
+export ledger recovery_pk: JubjubPoint;
+export ledger recovery_phi: Map<Uint<8>, Field>;
+export ledger recovery_phi_len: Uint<8>;
+export ledger recovery_session: Bytes<32>;
+export ledger recovery_wrap: Bytes<64>;
+export ledger recovery_version: Uint<32>;
+export ledger pending_recovery: Boolean;
+export ledger pending_entry: Bytes<32>;
+export ledger pending_recovery_pk: JubjubPoint;
+export ledger pending_not_before: Uint<64>;
+export ledger veto_window: Uint<64>;
+
+constructor(encryption_key: Bytes<32>) {
+  enc_key = disclose(encryption_key);
+  booted = true;
+}
+
+circuit bump_round(): [] {
+  round = ((round + (1 as Uint<64>)) as Uint<64>);
+}
+
+circuit credit_unshielded(color: Bytes<32>, amount: Uint<128>): [] {
+  if (unshielded_balances.member(color)) {
+    unshielded_balances.insert(
+      color,
+      ((unshielded_balances.lookup(color) + amount) as Uint<128>)
+    );
+  } else {
+    unshielded_balances.insert(color, amount);
+  }
+}
+
+export circuit deposit_unshielded(color: Bytes<32>, amount: Uint<128>): [] {
+  const c = disclose(color);
+  const a = disclose(amount);
+  receiveUnshielded(c, a);
+  credit_unshielded(c, a);
+  bump_round();
+}
+
+export circuit deposit_shielded(coin: ShieldedCoinInfo, entry: Bytes<192>): [] {
+  receiveShielded(disclose(coin));
+  inbox.insert(inbox_count, disclose(entry));
+  inbox_count = ((inbox_count + (1 as Uint<64>)) as Uint<64>);
+  bump_round();
+}

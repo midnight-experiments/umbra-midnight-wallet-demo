@@ -14,4 +14,5 @@ dist-*
 /demo/reports
 /demo/state
 /demo/web/public/keys
+/demo/contract/passport/managed/keys/*.prover
 /localnet/data

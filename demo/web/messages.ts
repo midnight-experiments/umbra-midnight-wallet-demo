@@ -14,6 +14,8 @@ export interface Start {
 }
 export type Ask =
   | { readonly do: 'send'; readonly part: Part; readonly to: string; readonly type: string; readonly amount: string }
+  /** A deposit into a Passport account: `to` is its contract address. */
+  | { readonly do: 'deposit'; readonly part: Part; readonly to: string; readonly type: string; readonly amount: string }
   | { readonly do: 'register' }
   | { readonly do: 'save' }
   | { readonly do: 'forget' }

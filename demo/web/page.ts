@@ -2,6 +2,7 @@
 import { generateMnemonic } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english.js';
 import type { WalletKind } from '../src/wallet/types.ts';
+import { addressesFrom } from './addresses.ts';
 import type { Ask, Balance, FromWorker, LiveState, Opened, PartName, Start } from './messages.ts';
 import { type Cell, chip, copyOnClick, shortAddress, shortHex, showRows, withChips } from './shown.ts';
 
@@ -66,6 +67,17 @@ const nameAmount = (select: HTMLSelectElement): void => {
   find('.amount-label', select.form as HTMLFormElement).textContent = isNight ? 'Amount, in Stars' : 'Amount, in the smallest unit';
 };
 
+/** The one form pays an address, or a Passport account, whose contract has an address of another kind. */
+const showReceiver = (form: HTMLFormElement, isPassport: boolean): void => {
+  form.dataset['to'] = isPassport ? 'passport' : 'address';
+  find('.send-title', form).textContent = isPassport ? 'Send to a Passport' : 'Send';
+  find('.to-label', form).textContent = isPassport ? 'Passport account' : 'To';
+  find('.other-send', form).textContent = isPassport ? 'Send to an address instead' : 'Send to a Passport instead';
+  const to = find<HTMLInputElement>('[name=to]', form);
+  to.value = '';
+  to.placeholder = isPassport ? 'Contract address, 64 characters' : 'Address';
+};
+
 /**
  * How far the first sync of the midnight-indexer's wallet is, which reads every event; UmbraDB's is over in seconds. Dust starts
  * at an event far from the first, so each part counts from the first one seen.
@@ -109,6 +121,17 @@ const placeStart = (): void => {
   find('#start-title').textContent = isFirst ? 'Start a wallet' : 'Start another wallet';
 };
 
+const sending = {
+  address: {
+    unshielded: 'Sending: the proof is made in this page and takes 10 to 25 seconds…',
+    shielded: 'Sending: the proofs are made in this page and take about two minutes…',
+  },
+  passport: {
+    unshielded: 'Sending to the Passport: the proofs are made in this page and take about half a minute…',
+    shielded: 'Sending to the Passport: the proofs are made in this page and take two to three minutes…',
+  },
+} as const;
+
 let started = 0;
 const startWallet = (words: string, kind: WalletKind): void => {
   const card = cardOf(`Wallet ${++started}`, kind);
@@ -148,6 +171,8 @@ const startWallet = (words: string, kind: WalletKind): void => {
     try {
       answer.replaceChildren(...withChips(await ask(what), 'transaction'));
       answer.className = 'answer callout good';
+      // The token menu can have moved on to another token: an amount left there would be sent of that one.
+      if (what.do === 'send' || what.do === 'deposit') find<HTMLInputElement>('[name=amount]', card).value = '';
       if (what.do === 'stop') return end('Stopped', 'off');
     } catch (error) {
       answer.textContent = (error as Error).message;
@@ -184,7 +209,15 @@ const startWallet = (words: string, kind: WalletKind): void => {
     event.preventDefault();
     const given = new FormData(send);
     const [part, type] = String(given.get('token')).split(' ') as ['unshielded' | 'shielded', string];
-    void act(find<HTMLButtonElement>('button', send), { do: 'send', part, type, to: String(given.get('to')), amount: String(given.get('amount')) }, part === 'shielded' ? 'Sending: the proofs are made in this page and take about two minutes…' : 'Sending: the proof is made in this page and takes 10 to 25 seconds…');
+    const isPassport = send.dataset['to'] === 'passport';
+    void act(find<HTMLButtonElement>('.primary', send), { do: isPassport ? 'deposit' : 'send', part, type, to: String(given.get('to')), amount: String(given.get('amount')) }, sending[isPassport ? 'passport' : 'address'][part]);
+  });
+  const other = find('.other-send', send);
+  // A proof server is not given the deposit's proving keys: a build that uses one has no deposits.
+  other.hidden = addressesFrom(import.meta.env).proverUrl !== '';
+  other.addEventListener('click', () => {
+    showReceiver(send, send.dataset['to'] !== 'passport');
+    find('[name=to]', send).focus();
   });
 };
 

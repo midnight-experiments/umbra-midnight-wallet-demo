@@ -14,7 +14,8 @@ take its chain data from an UmbraDB server instead of a midnight-indexer.
 
 ```bash
 git clone -b 00097-umbradb-sync <midnight-wallet with the package> midnight-wallet
-cd midnight-wallet && yarn install && yarn turbo run dist --filter=@midnightntwrk/wallet-sdk-umbradb-sync && cd ..
+cd midnight-wallet && yarn install
+yarn turbo run dist --filter=@midnightntwrk/wallet-sdk-umbradb-sync --filter=@midnightntwrk/wallet-sdk && cd ..
 
 ln -s ../midnight-wallet/node_modules demo/node_modules
 node demo/web/fetch-keys.mjs

@@ -128,7 +128,7 @@ const sending = {
   },
   passport: {
     unshielded: 'Sending to the Passport: the proofs are made in this page and take about half a minute…',
-    shielded: 'Sending to the Passport: the proofs are made in this page and take two to three minutes…',
+    shielded: 'Sending to the Passport: the proofs are made in this page, one after another, and take three to five minutes…',
   },
 } as const;
 
@@ -168,8 +168,18 @@ const startWallet = (words: string, kind: WalletKind): void => {
     answer.hidden = false;
     answer.className = 'answer callout';
     answer.textContent = doing;
+    const began = Date.now();
+    const passed = document.createElement('span');
+    // A screen reader would say every second of it.
+    passed.ariaHidden = 'true';
+    answer.append(passed);
+    const clock = setInterval(() => {
+      const seconds = Math.round((Date.now() - began) / 1000);
+      passed.textContent = ` ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} so far…`;
+    }, 1_000);
     try {
-      answer.replaceChildren(...withChips(await ask(what), 'transaction'));
+      const text = await ask(what).finally(() => clearInterval(clock));
+      answer.replaceChildren(...withChips(text, 'transaction'));
       answer.className = 'answer callout good';
       // The token menu can have moved on to another token: an amount left there would be sent of that one.
       if (what.do === 'send' || what.do === 'deposit') find<HTMLInputElement>('[name=amount]', card).value = '';

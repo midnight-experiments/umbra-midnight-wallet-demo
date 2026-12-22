@@ -1,0 +1,9 @@
+{
+  "name": "umbradb-wallet-harness",
+  "private": true,
+  "type": "module",
+  "description": "Runs a midnight-wallet synced from UmbraDB, or from the midnight-indexer as reference, with every network call logged, and compares the two",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

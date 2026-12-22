@@ -1,0 +1,17 @@
+# Only the demo, the test chain and this page are kept here. `midnight-wallet` is a repository of its own.
+/*
+!/.gitignore
+!/README.md
+!/demo
+!/localnet
+
+node_modules
+dist
+dist-*
+.DS_Store
+
+# Results of runs, wallets' state, the fetched proving keys and the test chain's data
+/demo/reports
+/demo/state
+/demo/web/public/keys
+/localnet/data

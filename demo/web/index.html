@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0A0A0A" />
+    <title>midnight-wallet, UmbraDB version</title>
+    <link rel="icon" type="image/svg+xml" href="./design/favicon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./page.ts"></script>
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="mark" viewBox="0 0 343.02 343.02"><path d="m171.51,0C76.79,0,0,76.79,0,171.51s76.79,171.51,171.51,171.51,171.51-76.79,171.51-171.51S266.23,0,171.51,0Zm0,311.39c-77.13,0-139.88-62.75-139.88-139.88S94.37,31.62,171.51,31.62s139.88,62.75,139.88,139.88-62.75,139.88-139.88,139.88Z" /><rect x="155.41" y="155.41" width="32.2" height="32.2" /><rect x="155.41" y="104.58" width="32.2" height="32.2" /><rect x="155.41" y="53.75" width="32.2" height="32.2" /></symbol>
+      <symbol id="copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M15 5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15" /></symbol>
+      <symbol id="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></symbol>
+      <symbol id="open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></symbol>
+    </svg>
+    <header class="bar">
+      <p class="brand"><svg role="img" aria-label="Midnight"><use href="#mark" /></svg>midnight-wallet <span>UmbraDB version</span></p>
+      <p class="badge"><i class="dot"></i>Preprod</p>
+    </header>
+    <main>
+      <div id="wallets" aria-label="Wallets"></div>
+      <section id="start-panel" class="first" aria-labelledby="start-title">
+        <div class="intro">
+          <h1>@midnightntwrk/<wbr />midnight-wallet <span>UmbraDB version</span></h1>
+          <p>This page shows how this alternative package works.</p>
+          <p>You can create wallets here through <strong>midnight-wallet-umbradb</strong> or the classic <strong>midnight-wallet</strong>.</p>
+          <svg aria-hidden="true"><use href="#mark" /></svg>
+        </div>
+        <form id="start" autocomplete="off">
+          <h2 id="start-title">Start a wallet</h2>
+          <div id="own-words">
+            <label for="words">Mnemonic</label>
+            <div class="secret">
+              <input id="words" name="words" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="12 to 24 words" aria-describedby="words-note" />
+              <button type="button" id="show-words" class="small" aria-pressed="false" aria-controls="words">Show</button>
+            </div>
+            <p id="words-note" class="note">Use a test wallet. The words stay in this browser and are gone when the page closes.</p>
+            <p class="or">No mnemonic yet? <button type="button" id="new-wallet" class="small">Create a new wallet</button></p>
+          </div>
+          <div id="new-words" hidden>
+            <h3 id="new-words-title" tabindex="-1">Your new wallet's 24 words</h3>
+            <ol translate="no"></ol>
+            <p class="note">Write them down before you start the wallet: they are the only way back to it, and this page does not keep them.</p>
+            <p class="or"><button type="button" id="copy-words" class="small">Copy the words</button><button type="button" id="use-own" class="small">Use my own mnemonic</button></p>
+          </div>
+          <fieldset class="kinds">
+            <legend>Package</legend>
+            <label><input type="radio" name="kind" value="umbradb" checked /><span><strong>midnight-wallet-umbradb</strong><small>Reads UmbraDB. First sync in seconds.</small></span></label>
+            <label><input type="radio" name="kind" value="reference" /><span><strong>midnight-wallet (classic)</strong><small>Reads the midnight-indexer. First sync about 17 minutes.</small></span></label>
+          </fieldset>
+          <button class="primary">Start wallet</button>
+        </form>
+      </section>
+    </main>
+    <p id="said" class="unseen" role="status"></p>
+
+    <template id="chip"><button type="button" class="chip"><code></code><svg class="copy" aria-hidden="true"><use href="#copy" /></svg><svg class="check" aria-hidden="true"><use href="#check" /></svg></button></template>
+    <template id="card">
+      <article>
+        <div class="head">
+          <h2></h2>
+          <span class="badge kind"></span>
+          <p class="state"><span class="took"></span><span class="status" role="status" data-tone="wait">Opening</span></p>
+        </div>
+        <progress class="reading" max="100" aria-label="First sync" hidden></progress>
+        <p class="error callout bad" role="alert" hidden></p>
+        <dl class="addresses" hidden>
+          <div><dt>Unshielded address</dt><dd data-address="unshielded"></dd></div>
+          <div><dt>Shielded address</dt><dd data-address="shielded"></dd></div>
+          <div><dt>Dust address</dt><dd data-address="dust"></dd></div>
+        </dl>
+        <div class="ready" hidden>
+          <div class="columns">
+            <section class="panel holdings">
+              <h3>Balances</h3>
+              <p class="none note" hidden></p>
+              <table class="balances"><thead class="unseen"><tr><th>Token</th><th>Kind</th><th>Amount</th></tr></thead><tbody></tbody></table>
+              <div class="dust">
+                <p><strong class="dust-amount"></strong> DUST<small>Pays the fees</small></p>
+                <button type="button" class="small" data-do="register">Register for Dust</button>
+              </div>
+            </section>
+            <form class="panel send" autocomplete="off">
+              <h3>Send</h3>
+              <fieldset>
+                <label>Token <select name="token" required></select></label>
+                <label><span class="amount-label">Amount</span> <input name="amount" required pattern="[1-9][0-9]*" inputmode="numeric" placeholder="0" /></label>
+                <label>To <input name="to" class="mono" required spellcheck="false" placeholder="Address" /></label>
+                <button class="primary">Send</button>
+              </fieldset>
+            </form>
+          </div>
+          <p class="answer callout" aria-live="polite" hidden></p>
+          <details class="history"><summary>Transactions <b></b><svg aria-hidden="true"><use href="#open" /></svg></summary><div class="scroll"><table><thead><tr><th>Transaction</th><th>Time</th><th>Status</th><th>Parts</th></tr></thead><tbody></tbody></table></div></details>
+          <details class="parts"><summary>Sync<svg aria-hidden="true"><use href="#open" /></svg></summary><div class="scroll"><table><thead><tr><th>Part</th><th class="number">Read to</th><th class="number">Target</th><th class="number">Coins</th><th class="number">Reserved</th></tr></thead><tbody></tbody></table></div></details>
+          <details class="calls"><summary>Calls to servers <b></b><svg aria-hidden="true"><use href="#open" /></svg></summary><div class="scroll"><table><thead><tr><th>Step</th><th>Server</th><th>Call</th><th>What the server learns</th><th class="number">Count</th><th class="number">Up</th><th class="number">Down</th></tr></thead><tbody></tbody></table></div></details>
+        </div>
+        <div class="actions">
+          <button type="button" class="small" data-do="save" hidden>Save in this browser</button>
+          <button type="button" class="small" data-do="forget" hidden>Delete the saved copy</button>
+          <button type="button" class="small" data-do="stop" hidden>Stop</button>
+          <button type="button" class="small close" hidden>Close</button>
+        </div>
+      </article>
+    </template>
+  </body>
+</html>

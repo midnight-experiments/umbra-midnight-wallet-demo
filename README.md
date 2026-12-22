@@ -13,7 +13,7 @@ take its chain data from an UmbraDB server instead of a midnight-indexer.
 ## Build the page
 
 ```bash
-git clone -b 00097-umbradb-sync <midnight-wallet with the package> midnight-wallet
+git clone -b 00097-umbradb-sync https://github.com/midnightntwrk/midnight-wallet midnight-wallet
 cd midnight-wallet && yarn install
 yarn turbo run dist --filter=@midnightntwrk/wallet-sdk-umbradb-sync --filter=@midnightntwrk/wallet-sdk && cd ..
 

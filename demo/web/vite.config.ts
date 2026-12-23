@@ -70,6 +70,12 @@ export default defineConfig(({ mode }) => {
     plugins: [wasm(), sdkProver(), headersFile(headers)],
     worker: { format: 'es', plugins: () => [wasm(), sdkProver()] },
     build: { target: 'esnext', outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 4_000 },
-    preview: { host: '127.0.0.1', strictPort: true, headers },
+    preview: {
+      host: '127.0.0.1',
+      strictPort: true,
+      headers,
+      // The deployed UmbraDB answers the pages on its list, and a page on this machine is not one of them.
+      proxy: { '/umbradb': { target: addressesFrom({}).umbradbUrl, changeOrigin: true, ws: true, rewrite: (path) => path.replace(/^\/umbradb/, '') } },
+    },
   };
 });

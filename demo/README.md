@@ -1,15 +1,8 @@
-# Demo and comparison harness of spec 00097
+# The page, and a sync on the command line
 
-Runs midnight-wallet on UmbraDB (the package `@midnightntwrk/wallet-sdk-umbradb-sync` of `../midnight-wallet`) and, as
-the reference, midnight-wallet as it is on the midnight-indexer. Build the package first:
-
-```bash
-cd ../midnight-wallet/packages/umbradb-sync && ../../node_modules/.bin/tsc -b tsconfig.build.json
-```
-
-Every run goes through `src/launch.ts`, which loads the call log before anything else and refuses every host but the
-wallet's own servers. Reports are written to `reports/<UMBRA_LABEL>.json`; none holds a key, a mnemonic, a coin nonce, a
-position or a nullifier.
+Runs midnight-wallet on a deployed UmbraDB (the package `@midnightntwrk/wallet-sdk-umbradb-sync` of `../midnight-wallet`)
+and, next to it, midnight-wallet as it is on the midnight-indexer. Everything is on Preprod. Build the package first, as
+`../README.md` shows.
 
 ## The page
 
@@ -25,10 +18,11 @@ contract/passport/build.sh      # once: the keys of those deposits (`compact upd
 cd web && ../../midnight-wallet/node_modules/.bin/vite build      # writes web/dist
 ```
 
-To try it on this machine, build it for the local Preprod UmbraDB, which answers any origin:
+To try it on this machine, in `web`: `preprod.umbradb.com` answers the pages on its list alone, so the preview server
+passes the page's requests on to it under `/umbradb`.
 
 ```bash
-export VITE_UMBRADB_URL=http://127.0.0.1:10620
+export VITE_UMBRADB_URL=http://127.0.0.1:10870/umbradb
 ../../midnight-wallet/node_modules/.bin/vite build --outDir dist-local
 ../../midnight-wallet/node_modules/.bin/vite preview --outDir dist-local --port 10870
 ```
@@ -73,32 +67,26 @@ key: the owner finds the coin through it.
 drives the page in the installed Chrome. The desktop app's own browser pane does not start the SDK's proof workers: sends
 fail there, everything else works.
 
-## Runs
+## The sync on the command line
 
-| Command | What it does |
+Only reads. It runs in this folder, on Node 24:
+
+```bash
+UMBRA_EMPTY=1 node src/launch.ts sync                    # a new, empty wallet
+UMBRA_MNEMONIC="$words" node src/launch.ts sync          # your own; the words are taken out of the environment at once
+UMBRA_KIND=reference UMBRA_DUST_MODE=events UMBRA_MNEMONIC="$words" node src/launch.ts sync   # on the midnight-indexer
+```
+
+It prints times, bytes and requests, and writes `reports/<UMBRA_LABEL>.json` (`sync` without a label). A report holds no
+key, no mnemonic, no coin nonce, no position and no nullifier. `src/launch.ts` loads the call log before anything else and
+refuses every host but the wallet's own servers; the midnight-indexer gets at most 4 requests at a time and 10 a second.
+
+| Setting | What it does |
 |---|---|
-| `UMBRA_LABEL=<name> ./with.sh A sync` (or `B`, `empty`) | First sync on Preprod, read only. `UMBRA_FOLLOW_SECONDS`, `UMBRA_HISTORY_BEFORE=1`, `UMBRA_SAVE=<file>`, `UMBRA_SAVED=<file>` |
-| `UMBRA_KIND=reference UMBRA_DUST_MODE=events UMBRA_LABEL=<name> ./with.sh A sync` | The same wallet on the midnight-indexer, at most 4 requests at a time and 10 a second (about 16 minutes); two at once with `UMBRA_INDEXER_SHARE=2` each |
-| `node src/run/compare.ts <label> <label>` | Balances, coins and history of two reports |
-| `UMBRA_URL=http://127.0.0.1:10860 ./with.sh empty recovery cut` (or `silent`) | UmbraDB goes away behind a proxy, and comes back |
-| `./five.sh` | Five first syncs a wallet, on an idle machine; smallest, median, largest |
-| `UMBRA_NETWORK=localnet UMBRA_LABEL=<name> node src/launch.ts transfers` | Test chain: NIGHT, shielded token, Dust registration, both ways |
-| `UMBRA_NETWORK=localnet UMBRA_LABEL=mismatch node src/launch.ts mismatch` | Test chain: an output whose ciphertext names another coin, next to an honest payment (question 8) |
-| `… UMBRA_SEED_FILE=state/localnet/genesis.seed … contract` | Test chain: deploys a counter contract and calls it (`npm install` in `contract/` first) |
-| `… UMBRA_SEED_FILE=state/localnet/genesis-3.seed … fees 12` | Test chain: fees from a Dust state that many minutes old |
-| `… UMBRA_SEED_FILE=state/localnet/genesis.seed … passport deploy`, then `… passport read <identifier>…` | Test chain: an account like a Passport's, to pay from the page (`PASSPORT=<address> node web/check.mjs … passport-shielded=70`), and what its owner finds |
-| `… saved` | Test chain: a saved wallet loaded with and without coins that came meanwhile |
-| `browser/run.sh chrome chrome-gpu 'network=localnet&wallet=genesis&send=1&scan=gpu'` | The wallet in a browser's worker (`firefox`, `safari`; `scan=cpu`); `(cd browser && ../../midnight-wallet/node_modules/.bin/vite build)` first |
+| `UMBRA_URL` | Another UmbraDB than `https://preprod.umbradb.com` |
+| `UMBRA_FOLLOW_SECONDS` | Goes on following the chain after the sync |
+| `UMBRA_SAVE`, `UMBRA_SAVED` | Saves the wallet to a file, starts from one |
+| `UMBRA_HISTORY_BEFORE=1` | Reads the history from before the wallet's first sync too |
 
-The test chain is `../localnet` (`up.sh`, `down.sh`). Its seeds are public development seeds or random ones. Runs that
-send refuse any other network, but for two, once their transactions on Preprod are approved (the proof server of the test
-chain has to run):
-
-| Command | What it sends on Preprod |
-|---|---|
-| `UMBRA_PREPROD_SENDS=approved node --no-warnings src/preprod.ts <name>` | A to B and back: 1 NIGHT, 1,000 of an unshielded and of a shielded token. B to a new wallet and back: 500 NIGHT, with a Dust registration |
-| `./after-sends.sh contract <name>` | From B: a counter contract and one call of it |
-
-`./after-sends.sh compare <name>` then holds A, B and every history entry of those transactions against midnight-wallet on
-the indexer (a reference's history is read once it has stopped changing), and `node chain-spends.mjs <height> …` gives the
-Dust each transaction of a block paid.
+`node src/run/compare.ts <label> <label>` holds the balances, coins and history of two reports against each other. Give both
+syncs the same `UMBRA_DIGEST_KEY` (32 bytes of hex) and the same `UMBRA_DUST_AT` (a time).

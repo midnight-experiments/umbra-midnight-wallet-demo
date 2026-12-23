@@ -1,8 +1,8 @@
 {
-  "name": "umbradb-wallet-harness",
+  "name": "umbra-midnight-wallet-poc",
   "private": true,
   "type": "module",
-  "description": "Runs a midnight-wallet synced from UmbraDB, or from the midnight-indexer as reference, with every network call logged, and compares the two",
+  "description": "A web page and a command-line sync that run midnight-wallet on a deployed UmbraDB",
   "scripts": {
     "typecheck": "tsc --noEmit"
   }

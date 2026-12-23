@@ -2,7 +2,7 @@
  * One wallet, whole, in a worker of its own: the page gives it the words once and then only shows what it says. The keys
  * are derived, used and dropped in here.
  */
-import '../browser/node-buffer.ts';
+import './node-buffer.ts';
 import { calls, setStep } from './calls.ts';
 import {
   createKeystore,

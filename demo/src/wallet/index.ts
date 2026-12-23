@@ -11,7 +11,7 @@ export interface Run {
   readonly wallet: HarnessWallet;
 }
 
-export const kindOf = (): WalletKind => (process.env['UMBRA_KIND'] === 'reference' ? 'reference' : 'umbradb');
+const kindOf = (): WalletKind => (process.env['UMBRA_KIND'] === 'reference' ? 'reference' : 'umbradb');
 
 const optionsOf = (): RunOptions => {
   const text = (name: string): string | undefined => process.env[name] || undefined;
@@ -26,7 +26,7 @@ const optionsOf = (): RunOptions => {
 };
 
 export const openWallet = async (given: GivenSeeds = takeSeeds(), saved?: Uint8Array): Promise<Run> => {
-  const network = networkOf(process.env['UMBRA_NETWORK'] ?? 'preprod');
+  const network = networkOf();
   const wallet =
     kindOf() === 'reference'
       ? await referenceWallet(network, given.seeds, (process.env['UMBRA_DUST_MODE'] ?? 'projections') as DustMode)

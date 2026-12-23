@@ -114,7 +114,6 @@ const report = {
 };
 mkdirSync('reports', { recursive: true });
 writeFileSync(`reports/${label}.json`, json(report));
-process.send?.({ report: label });
 
 console.log(
   JSON.stringify(

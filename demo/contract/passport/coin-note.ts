@@ -13,16 +13,16 @@ export interface Coin {
 const header = Uint8Array.of(1, 1);
 const info = new TextEncoder().encode('midnight:custody:inbox:v1');
 
-export const noteKey = async (own: CryptoKey, peer: Uint8Array, use: 'encrypt' | 'decrypt'): Promise<CryptoKey> => {
+const noteKey = async (own: CryptoKey, peer: Uint8Array): Promise<CryptoKey> => {
   const { subtle } = crypto;
   const shared = await subtle.deriveBits({ name: 'X25519', public: await subtle.importKey('raw', Uint8Array.from(peer), { name: 'X25519' }, false, []) }, own, 256);
   const derived = await subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']);
-  return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info }, derived, { name: 'AES-GCM', length: 256 }, false, [use]);
+  return subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info }, derived, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
 };
 
 export const sealCoin = async (accountKey: Uint8Array, { nonce, color, value }: Coin): Promise<Uint8Array> => {
   const own = (await crypto.subtle.generateKey({ name: 'X25519' }, false, ['deriveBits'])) as CryptoKeyPair;
-  const key = await noteKey(own.privateKey, accountKey, 'encrypt').catch((cause: unknown) => {
+  const key = await noteKey(own.privateKey, accountKey).catch((cause: unknown) => {
     throw new Error("The note for the account's owner cannot be encrypted: the account's key, or this browser, does not allow it", { cause });
   });
   const plain = new Uint8Array(80);
@@ -38,12 +38,4 @@ export const sealCoin = async (accountKey: Uint8Array, { nonce, color, value }: 
   note.set(sealed.subarray(80), 46);
   note.set(sealed.subarray(0, 80), 62);
   return note;
-};
-
-/** The coin of a note, for the holder of the account's key: the tests. */
-export const openCoin = async (own: CryptoKey, note: Uint8Array): Promise<Coin> => {
-  const key = await noteKey(own, note.slice(2, 34), 'decrypt');
-  const sealed = Uint8Array.of(...note.slice(62, 142), ...note.slice(46, 62));
-  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: note.slice(34, 46), additionalData: header }, key, sealed));
-  return { nonce: plain.slice(0, 32), color: plain.slice(32, 64), value: BigInt(`0x${[...plain.slice(64)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`) };
 };

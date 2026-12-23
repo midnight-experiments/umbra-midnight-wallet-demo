@@ -1,4 +1,4 @@
-/** The servers of a run. `UMBRA_NETWORK` picks one; `UMBRA_URL` replaces UmbraDB's address (a proxy that can be cut). */
+/** The servers of a run on Preprod. `UMBRA_URL` names another UmbraDB. */
 import type { DefaultConfiguration } from '@midnightntwrk/wallet-sdk';
 import type { Destination } from '../calls/types.ts';
 
@@ -15,30 +15,19 @@ export interface Network {
   readonly indexerWsUrl?: string;
 }
 
-export const networks = {
-  preprod: {
-    networkId: 'preprod',
-    umbradbUrl: 'http://127.0.0.1:10620',
-    nodeHttpUrl: 'https://rpc.preprod.shielded.tools',
-    nodeWsUrl: 'wss://rpc.preprod.shielded.tools',
-    proverUrl: 'http://127.0.0.1:10851',
-    indexerHttpUrl: 'https://indexer.preprod.shielded.tools/api/v4/graphql',
-    indexerWsUrl: 'wss://indexer.preprod.shielded.tools/api/v4/graphql/ws',
-  },
-  localnet: {
-    networkId: 'undeployed',
-    umbradbUrl: 'http://127.0.0.1:10853',
-    nodeHttpUrl: 'http://127.0.0.1:10850',
-    nodeWsUrl: 'ws://127.0.0.1:10850',
-    proverUrl: 'http://127.0.0.1:10851',
-  },
-} as const satisfies Record<string, Network>;
-
-export const networkOf = (name: string): Network => {
-  const network = (networks as Readonly<Record<string, Network>>)[name];
-  if (network === undefined) throw new Error(`UMBRA_NETWORK must be one of ${Object.keys(networks).join(', ')}`);
-  return { ...network, umbradbUrl: process.env['UMBRA_URL'] ?? network.umbradbUrl };
+/** Preprod's public servers, with UmbraDB as it is deployed. */
+const preprod: Network = {
+  networkId: 'preprod',
+  umbradbUrl: 'https://preprod.umbradb.com',
+  nodeHttpUrl: 'https://rpc.preprod.shielded.tools',
+  nodeWsUrl: 'wss://rpc.preprod.shielded.tools',
+  // The SDK wants an address; a sync proves nothing, so nothing has to answer there.
+  proverUrl: 'http://127.0.0.1:6300',
+  indexerHttpUrl: 'https://indexer.preprod.shielded.tools/api/v4/graphql',
+  indexerWsUrl: 'wss://indexer.preprod.shielded.tools/api/v4/graphql/ws',
 };
+
+export const networkOf = (): Network => ({ ...preprod, umbradbUrl: process.env['UMBRA_URL'] ?? preprod.umbradbUrl });
 
 const hostOf = (address: string): string => {
   const url = new URL(address);

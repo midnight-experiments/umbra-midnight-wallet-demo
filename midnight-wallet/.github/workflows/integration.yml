@@ -1,0 +1,205 @@
+name: Integration
+
+# Reusable workflow: discovers every *.integration.test.ts file and runs each
+# as its own matrix job (own runner + own Docker stack). It is called as a single
+# job from ci.yml (`uses: ./.github/workflows/integration.yml`), so GitHub nests
+# all the per-file matrix jobs under that one caller job in the checks UI — many
+# parallel runners, one tidy collapsible check. The caller job's status is the
+# aggregate gate: green only if every file passed.
+on:
+  workflow_call:
+    secrets:
+      MIDNIGHTCI_PACKAGES_READ:
+        required: true
+      APP_INFRA_SECRET:
+        required: true
+
+env:
+  NETWORK: undeployed
+  DEPLOYMENT: local
+  # For the files that rebuild the translation WASM. Ubuntu's clang can target wasm32 (Apple's cannot), and the stack
+  # protector pulls in OS code that does not exist there.
+  CC_wasm32_unknown_unknown: clang
+  CFLAGS_wasm32_unknown_unknown: -fno-stack-protector
+
+# checks: write lets the junit-report action create test-result check-runs;
+# contents: read is for checkout. Capped by the caller job's permissions in ci.yml.
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  discover-integration:
+    name: Discover Integration Test Files
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.find.outputs.files }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find integration test files
+        id: find
+        # Emit a JSON array of every integration test file, excluding dist and the
+        # e2e-tests package. Each file becomes its own matrix job (own runner + own
+        # Docker stack), so wall-clock is the slowest single file, not the sum —
+        # and it stays the same no matter how files are distributed across packages.
+        run: |
+          files=$(find packages -name '*.integration.test.ts' \
+                    -not -path '*/dist/*' -not -path 'packages/e2e-tests/*' \
+                  | sort | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "Discovered integration files: $files"
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+  test-integration:
+    # Just the file path here. ci.yml already invokes this reusable workflow as a
+    # caller job named "Integration Tests", and GitHub composes the check name as
+    # `CI / <caller-job> / <matrix-job>`. Prefixing here too would double the words
+    # ("Integration Tests / Integration Tests: …") — see #520.
+    name: '${{ matrix.test-file }}'
+    needs: [discover-integration]
+    runs-on: ubuntu-latest-8-core-x64
+    # Per-file guard (each matrix job is one file). Slowest healthy file is ~12 min,
+    # so 30 never false-kills but caps a hung Docker stack instead of the 6h default.
+    timeout-minutes: 30
+    strategy:
+      # A failing file must not cancel the rest; each file is fully isolated.
+      fail-fast: false
+      # Each file runs on its own runner with its own Docker stack, so this is a
+      # speed/cost knob, not a contention risk. Set to 1 for strictly serial.
+      max-parallel: 6
+      matrix:
+        test-file: ${{ fromJson(needs.discover-integration.outputs.files) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        id: setup-node
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'yarn'
+          cache-dependency-path: yarn.lock
+          token: ${{ secrets.MIDNIGHTCI_PACKAGES_READ }}
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Check tool versions
+        run: |
+          node --version
+          corepack --version
+          yarn --version
+
+      - name: Log in to GitHub Container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: 'https://ghcr.io'
+          username: ${{ github.actor }}
+          password: ${{ secrets.MIDNIGHTCI_PACKAGES_READ }}
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Restore turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-general-${{ github.run_attempt }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-general-
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-artifacts-${{ github.run_id }}
+          path: .
+
+      # `test:integration` in `capabilities`, `state-translation` and `shielded-wallet` declares a turbo dependency on
+      # the translation WASM, so those files — and only those — need the Rust toolchain and the build's turbo cache.
+      # A minority of the integration files, so this is gated rather than paid everywhere.
+      - name: Does this file need the translation WASM?
+        id: wasm
+        env:
+          WALLET_TEST_FILE: ${{ matrix.test-file }}
+        run: |
+          case "$WALLET_TEST_FILE" in
+            packages/capabilities/*|packages/state-translation/*|packages/shielded-wallet/*) needed=true ;;
+            *) needed=false ;;
+          esac
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+          echo "translation WASM needed: $needed"
+
+      # A hit means turbo skips build:wasm entirely. On a miss it rebuilds, which is why the cargo cache and the
+      # toolchain below are restored too — a miss should cost a minute, not a cold six-minute LTO build.
+      - name: Restore WASM turbo cache
+        if: steps.wasm.outputs.needed == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-wasm-${{ github.run_attempt }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-wasm-
+
+      - name: Restore cargo cache
+        if: steps.wasm.outputs.needed == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.rustup/toolchains
+            target
+          key: cargo-wasm-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            cargo-wasm-${{ runner.os }}-
+
+      # The SHA-256s pin the release assets themselves, not just their versions: these binaries produce the WASM the
+      # package ships, so a replaced asset must fail the job. Update them with the versions, from the GitHub release.
+      - name: Install wasm-bindgen and wasm-opt
+        if: steps.wasm.outputs.needed == 'true'
+        env:
+          WASM_BINDGEN_VERSION: '0.2.108'
+          WASM_BINDGEN_SHA256: 'd15d7e476feec78d0ec9edc27b8f77279ec7a3e6227756e7036e5cd2066800f4'
+          BINARYEN_VERSION: '131'
+          BINARYEN_SHA256: 'b5bf1f0eaf17c63ee588ff7a5954dc8f6ce2c26989051c66f24dfe9ece3e46db'
+        run: |
+          set -euo pipefail
+          wasm_bindgen="/tmp/wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          binaryen="/tmp/binaryen-version_${BINARYEN_VERSION}-x86_64-linux.tar.gz"
+          curl -sSfL -o "$wasm_bindgen" "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/$(basename "$wasm_bindgen")"
+          curl -sSfL -o "$binaryen" "https://github.com/WebAssembly/binaryen/releases/download/version_${BINARYEN_VERSION}/$(basename "$binaryen")"
+          printf '%s  %s\n' "$WASM_BINDGEN_SHA256" "$wasm_bindgen" "$BINARYEN_SHA256" "$binaryen" | sha256sum -c -
+          tar xzf "$wasm_bindgen" -C /tmp
+          tar xzf "$binaryen" -C /tmp
+          echo "/tmp/wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+          echo "/tmp/binaryen-version_${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Pre-pull Docker images
+        run: docker compose -f infra/compose/docker-compose-dynamic.yml pull
+
+      # Run exactly the one integration file, in its own package (correct cwd via turbo --filter).
+      - name: Run integration test file
+        env:
+          WALLET_TEST_FILE: ${{ matrix.test-file }}
+          APP_INFRA_SECRET: ${{ secrets.APP_INFRA_SECRET }}
+        run: |
+          pkg_dir="$(echo "$WALLET_TEST_FILE" | cut -d/ -f1-2)"
+          base="$(basename "$WALLET_TEST_FILE")"
+          echo "Running ${base} in ${pkg_dir}"
+          yarn turbo run test:integration --filter="./${pkg_dir}" -- "${base}"
+
+      # annotate_only: the matrix job's own status already reports pass/fail per file,
+      # so we only want failure annotations on the diff — not a separate check-run.
+      # A check_name here would spawn a detached check-run (owned by the generic
+      # "GitHub Actions" app) that GitHub mis-groups under an unrelated suite
+      # ("Check for Changeset") and duplicates the job status — see #520.
+      - name: Publish Integration Test Report
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6
+        if: success() || failure()
+        with:
+          annotate_only: true
+          report_paths: |
+            **/test-report*.xml

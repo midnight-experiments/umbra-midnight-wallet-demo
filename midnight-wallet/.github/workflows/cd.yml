@@ -1,0 +1,304 @@
+name: CD
+
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  # Manages the changesets "Version Packages" PR. Ungated, so the release PR
+  # is created/updated automatically on every push — the human gate lives on
+  # the downstream publish-stable job (and on merging the release PR itself).
+  version:
+    name: Version (release PR)
+    runs-on: ubuntu-latest-8-core-x64
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      # Single publish-mode signal the downstream jobs gate on, so at most one
+      # can ever fire. Resolved by the "Resolve publish mode" step from two
+      # internal signals (hasChangesets from changesets/action, hasReleases from
+      # the detect step below):
+      #   'stable' → release PR merged: no changesets left → publish stable
+      #   'canary' → pending package-bumping changeset(s) → publish snapshot
+      #   'none'   → docs/CI-only (empty changeset): publish nothing
+      mode: ${{ steps.mode.outputs.mode }}
+    concurrency:
+      group: version-${{ github.ref_name }}
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # No registry-url/scope here: this job only opens the release PR, it never
+      # runs `npm publish` (those are set on the publish-stable/canary jobs).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'yarn'
+          cache-dependency-path: 'yarn.lock'
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Import GPG key
+        id: gpg
+        uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
+        with:
+          gpg_private_key: ${{ secrets.MIDNIGHTCI_GPG_PRIVATE_KEY }}
+          git_user_signingkey: true
+          git_commit_gpgsign: true
+
+      - name: Configure GIT signing
+        run: |
+          git config user.name  "MidnightCI"
+          git config user.email "midnight-automation+midnightci@iohk.io"
+          git config user.signingkey "${{ steps.gpg.outputs.fingerprint }}"
+          git config commit.gpgsign true
+          git config tag.gpgSign true
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      # Must run BEFORE the changesets action: `changeset version` consumes the
+      # changesets in the workspace. `releases` in the status JSON lists only
+      # packages that would actually be bumped (empty changesets contribute
+      # nothing), so its length is the precise "is there a real change to
+      # snapshot" signal that resolves `mode` to 'canary'.
+      - name: Detect package-bumping changesets
+        id: releases
+        run: |
+          set -uo pipefail   # no -e: we handle status's exit code ourselves
+          rm -f changeset-status.json
+          # status exits 1 if packages changed without a changeset; treat any
+          # failure / missing output as "no releasing changesets".
+          yarn changeset status --output=changeset-status.json || true
+          if [ -f changeset-status.json ]; then
+            COUNT=$(node -p "require('./changeset-status.json').releases.length" 2>/dev/null || echo 0)
+          else
+            COUNT=0
+          fi
+          rm -f changeset-status.json
+          if [ "${COUNT:-0}" -gt 0 ]; then
+            echo "hasReleases=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hasReleases=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create / update Release Pull Request
+        id: changesets
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        with:
+          title: 'chore: release'
+          version: yarn changeset:version
+          # No `publish` here — publishing is the gated publish-stable job.
+          setupGitUser: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
+
+      # Collapse the two signals into one mutually-exclusive mode (see the
+      # `mode` job output above). hasChangesets == 'false' wins as 'stable':
+      # when the release PR merges there are no changesets left, so hasReleases
+      # is 'false' too and there is no ambiguity.
+      - name: Resolve publish mode
+        id: mode
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.changesets.outputs.hasChangesets }}" = "false" ]; then
+            MODE=stable
+          elif [ "${{ steps.releases.outputs.hasReleases }}" = "true" ]; then
+            MODE=canary
+          else
+            MODE=none
+          fi
+          echo "Resolved publish mode: ${MODE}"
+          echo "mode=${MODE}" >> "$GITHUB_OUTPUT"
+
+  # Publishes stable packages to @midnightntwrk.
+  # Runs only on the push that merged the release PR (no changesets left) and
+  # is gated by the npm-publish-stable environment. Independent of canary, so
+  # snapshot publishing is never blocked by this gate.
+  publish-stable:
+    name: Publish (stable)
+    needs: [version]
+    if: needs.version.outputs.mode == 'stable'
+    runs-on: ubuntu-latest-8-core-x64
+    # Human gate: this environment must require reviewer approval before the
+    # job can run. Configure required reviewers in repo
+    # Settings → Environments → npm-publish-stable.
+    environment: npm-publish-stable
+    permissions:
+      contents: write # push release git tags
+      id-token: write # npm Trusted Publishing (OIDC) + provenance
+    concurrency:
+      group: publish-stable-${{ github.ref_name }}
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }} # so the release-tag push is authenticated
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'yarn'
+          cache-dependency-path: 'yarn.lock'
+          registry-url: 'https://registry.npmjs.org'
+          scope: '@midnightntwrk'
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Import GPG key
+        id: gpg
+        uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
+        with:
+          gpg_private_key: ${{ secrets.MIDNIGHTCI_GPG_PRIVATE_KEY }}
+          git_user_signingkey: true
+          git_commit_gpgsign: true
+
+      - name: Configure GIT signing
+        run: |
+          git config user.name  "MidnightCI"
+          git config user.email "midnight-automation+midnightci@iohk.io"
+          git config user.signingkey "${{ steps.gpg.outputs.fingerprint }}"
+          git config commit.gpgsign true
+          git config tag.gpgSign true
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Build packages
+        run: yarn dist:publish
+
+      # Publish to @midnightntwrk via changesets. The action
+      # runs `changeset publish` (OIDC Trusted Publishing — no token; provenance
+      # via NPM_CONFIG_PROVENANCE), then pushes the release tags and creates one
+      # GitHub Release per package from its CHANGELOG. This restores the Releases
+      # that the action created before publishing was hand-rolled into a script.
+      - name: Publish @midnightntwrk + GitHub Releases
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        with:
+          publish: yarn changeset publish
+          setupGitUser: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
+          NPM_CONFIG_PROVENANCE: 'true'
+
+  canary:
+    name: Canary (snapshot publish)
+    needs: [version]
+    # Publish a snapshot only when there are pending package-bumping changesets
+    # (real unreleased changes). Mutually exclusive with publish-stable by
+    # construction (see the `mode` output). `version` is ungated, so this
+    # dependency adds no reviewer gate — it just provides the signal.
+    if: needs.version.outputs.mode == 'canary'
+    runs-on: ubuntu-latest-8-core-x64
+    # Canary has its own environment only to scope the npmjs Trusted Publisher
+    # per release type — no required reviewers here, so snapshot publishing is
+    # never blocked on approval.
+    environment: npm-publish-canary
+    permissions:
+      contents: read
+      id-token: write # for npm Trusted Publishing (OIDC) + provenance
+    concurrency:
+      group: canary-${{ github.ref_name }}
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'yarn'
+          cache-dependency-path: 'yarn.lock'
+          registry-url: 'https://registry.npmjs.org'
+          scope: '@midnightntwrk'
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Snapshot version + publish canary
+        env:
+          GITHUB_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
+          NPM_CONFIG_PROVENANCE: 'true'
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          # Only exit pre-mode if actually in pre mode (not already exited)
+          if grep -q '"mode": "pre"' .changeset/pre.json 2>/dev/null; then
+            yarn changeset pre exit
+          fi
+
+          # Generate snapshot suffix
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          TIMESTAMP=$(date +%Y%m%d%H%M%S)
+
+          # Force changeset to rewrite internal dependents' ranges during the
+          # snapshot. Internal sibling deps use caret ranges (see #399); a
+          # "-canary" prerelease does not satisfy a caret range, so without this
+          # those ranges are left untouched and yarn resolves the sibling from
+          # the published registry instead of the workspace, building against a
+          # stale package. "updateInternalDependents: always" makes changeset
+          # pin every internal range to the snapshot version so siblings resolve
+          # to the workspace. Applied only here (this checkout is discarded by
+          # the Cleanup step) so the regular release flow is unaffected.
+          # See https://github.com/changesets/changesets/blob/main/docs/experimental-options.md
+          node -e '
+            const fs = require("fs");
+            const path = ".changeset/config.json";
+            const config = JSON.parse(fs.readFileSync(path, "utf8"));
+            config.___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH = {
+              ...config.___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH,
+              updateInternalDependents: "always",
+            };
+            fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
+          '
+
+          # Snapshot the ENTIRE SDK as one coherent set from this commit:
+          # `changeset version --snapshot` only versions packages named in a
+          # changeset (+ dependents), so without this the canary dist-tag would
+          # be inconsistent across packages. This writes a temporary changeset
+          # patch-bumping every publishable package (discarded by Cleanup); real
+          # changesets still win with their minor/major bumps.
+          node scripts/write-canary-changeset.mjs
+
+          # Apply snapshot versions
+          yarn changeset version --snapshot canary.${TIMESTAMP}-${SHORT_SHA}
+
+          # Install dependencies with the new snapshot versions
+          yarn install --mode=update-lockfile
+
+          # Build AFTER snapshot versions are applied
+          yarn dist:publish
+
+          # Publish under a branch-specific dist-tag: "canary" on main,
+          # "canary-<branch>" elsewhere.
+          if [ "$REF_NAME" = "main" ]; then
+            CANARY_TAG="canary"
+          else
+            CANARY_TAG="canary-$REF_NAME"
+          fi
+
+          # Publish to @midnightntwrk: `changeset publish` (OIDC +
+          # provenance via NPM_CONFIG_PROVENANCE), the same mechanism the stable
+          # job uses. --no-git-tag so canary snapshots leave no git tags (and
+          # no GitHub Releases — that is the action's job, not the CLI's).
+          yarn changeset publish --tag "$CANARY_TAG" --no-git-tag
+
+      - name: Cleanup (always)
+        if: always()
+        run: |
+          git reset --hard
+          git clean -fd

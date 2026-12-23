@@ -1,0 +1,7 @@
+* @midnightntwrk/mn-codeowners-wallet
+/.github/ @midnightntwrk/mn-security @midnightntwrk/mn-sre
+CODE_OF_CONDUCT.md @midnightntwrk/mn-security @midnightntwrk/mn-sre
+CODEOWNERS @midnightntwrk/mn-security @midnightntwrk/mn-sre
+CONTRIBUTING.md @midnightntwrk/mn-security @midnightntwrk/mn-sre
+LICENSE @midnightntwrk/mn-security @midnightntwrk/mn-sre
+SECURITY.md @midnightntwrk/mn-security @midnightntwrk/mn-sre

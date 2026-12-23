@@ -1,0 +1,61 @@
+name: E2E tests - local - nodejs
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 0 * * *'
+
+env:
+  NETWORK: 'undeployed'
+
+permissions: {}
+
+jobs:
+  test:
+    name: E2E tests
+    runs-on: ubuntu-latest-8-core-x64
+    timeout-minutes: 80
+    # The scopes dorny/test-reporter documents for publishing the junit check-run.
+    permissions:
+      contents: read
+      actions: read
+      checks: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'yarn'
+          cache-dependency-path: yarn.lock
+          token: ${{ secrets.MIDNIGHTCI_PACKAGES_READ }}
+
+      - name: Log in to GitHub Container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: 'https://ghcr.io'
+          username: ${{ github.actor }}
+          password: ${{ secrets.MIDNIGHTCI_PACKAGES_READ }}
+
+      - name: Build wallet and install dependencies
+        run: |
+          yarn install
+          yarn turbo dist
+
+      - name: Run e2e tests
+        env:
+          APP_INFRA_SECRET: ${{ secrets.APP_INFRA_SECRET }}
+        # --continue: a failing package must not kill the others mid-run, or their junit reports are never written.
+        run: |
+          yarn turbo test-undeployed --continue
+
+      - name: Publish wallet TS Test Report
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3
+        if: success() || failure()
+        with:
+          name: Wallet TS packages Junit Tests Report
+          reporter: java-junit
+          # Comma-separated: the reporter splits this input on commas only, never on newlines.
+          path: ./packages/e2e-tests/reports/test-report.xml,./packages/docs-snippets/reports/all/test-report.xml

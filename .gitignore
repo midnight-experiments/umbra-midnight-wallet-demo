@@ -1,8 +1,9 @@
-# Only the demo and this page are kept here. `midnight-wallet` is a repository of its own.
+# The modified midnight-wallet and the example are kept here, and nothing else.
 /*
 !/.gitignore
 !/README.md
-!/demo
+!/example
+!/midnight-wallet
 
 node_modules
 dist
@@ -10,7 +11,7 @@ dist-*
 .DS_Store
 
 # Results of runs, wallets' state and the fetched proving keys
-/demo/reports
-/demo/state
-/demo/web/public/keys
-/demo/contract/passport/managed/keys/*.prover
+/example/reports
+/example/state
+/example/web/public/keys
+/example/contract/passport/managed/keys/*.prover

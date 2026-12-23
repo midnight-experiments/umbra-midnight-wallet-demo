@@ -1,9 +1,0 @@
-{
-  "name": "umbra-midnight-wallet-poc",
-  "private": true,
-  "type": "module",
-  "description": "A web page and a command-line sync that run midnight-wallet on a deployed UmbraDB",
-  "scripts": {
-    "typecheck": "tsc --noEmit"
-  }
-}

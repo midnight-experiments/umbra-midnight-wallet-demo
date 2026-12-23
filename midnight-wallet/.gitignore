@@ -1,0 +1,77 @@
+# Yarn
+.pnp.*
+**/.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+node_modules
+**/report.xml
+.metals
+
+# sbt
+target
+dist
+wallet-engine/release
+
+# Others
+.DS_Store
+*.log
+result
+.bsp/
+.idea/
+.nix/
+.env
+.direnv/
+.vscode/*
+!.vscode/.checkmarxIgnored
+!.vscode/settings.json
+!.vscode/extensions.json
+.bloop/
+metals.sbt
+tmp
+
+archive_info.txt
+libmidnight_zswap_c_bindings_v*.*
+
+
+# Build
+*.tsbuildinfo
+*.local
+coverage
+.turbo
+packages/*/*.tgz
+.rollup.cache/
+packages/src/**/*.d.ts*
+.clean-timestamp
+
+# reports
+reports
+
+# user files
+/.scratch
+**/.sync_cache
+/packages/e2e-tests/res
+
+# Other Agents
+/.agents
+
+# Claude Code — personal/local settings
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Claude Code — credentials (Linux/Windows only; macOS uses Keychain)
+.claude/.credentials.json
+
+# Claude Code — per-session runtime lock files (e.g. scheduled_tasks.lock)
+.claude/*.lock
+
+# WASM build output and local Cargo overrides for packages/state-translation/wasm
+# ('target' is already ignored globally above)
+# Generated WASM output, except the hand-written .d.ts the loader's static import types against — that is committed so
+# typecheck/lint/dist need no Rust toolchain. Ignore the contents, not the directory, or the negation cannot apply.
+packages/state-translation/wasm/pkg/*
+!packages/state-translation/wasm/pkg/*.d.ts
+packages/state-translation/wasm/.cargo/
+packages/state-translation/wasm/.vendor/

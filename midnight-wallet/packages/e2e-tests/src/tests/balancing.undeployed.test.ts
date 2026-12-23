@@ -1,0 +1,410 @@
+// This file is part of MIDNIGHT-WALLET-SDK.
+// Copyright (C) Midnight Foundation
+// SPDX-License-Identifier: Apache-2.0
+// Licensed under the Apache License, Version 2.0 (the "License");
+// You may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+// http://www.apache.org/licenses/LICENSE-2.0
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+import { type TestContainersFixture, useTestContainersFixture } from './test-fixture.js';
+import * as ledger from '@midnightntwrk/ledger-v9';
+import * as utils from './utils.js';
+import { logger } from './logger.js';
+import { randomBytes } from 'node:crypto';
+import { type CombinedTokenTransfer } from '@midnightntwrk/wallet-sdk-facade';
+import { inspect } from 'node:util';
+import { Buffer } from 'buffer';
+
+/** Tests checking transaction balancing */
+
+describe('Transaction balancing examples', () => {
+  const getFixture = useTestContainersFixture();
+  const senderSeed = randomBytes(32).toString('hex');
+  const receiver1Seed = randomBytes(32).toString('hex');
+  const fundedSeed = '0000000000000000000000000000000000000000000000000000000000000001';
+  const timeout = 600_000;
+
+  let funded: utils.WalletInit;
+  let sender: utils.WalletInit;
+  let receiver1: utils.WalletInit;
+  let receiver2: utils.WalletInit;
+  let receiver3: utils.WalletInit;
+  let fixture: TestContainersFixture;
+  const shieldedTokenRaw = ledger.shieldedToken().raw;
+  const unshieldedTokenRaw = ledger.unshieldedToken().raw;
+
+  const output100 = 100_000_000n;
+  const output50 = 50_000_000n;
+  const output30 = 30_000_000n;
+  const getTtl = () => new Date(Date.now() + 30 * 60 * 1000);
+
+  const unshieldedAmount = utils.tNightAmount(10000n);
+
+  beforeAll(async () => {
+    fixture = getFixture();
+    funded = await utils.initWalletWithSeed(fundedSeed, fixture);
+
+    const initialState = await funded.wallet.waitForSyncedState();
+    const initialShieldedBalance = initialState.shielded.balances[shieldedTokenRaw];
+    const initialDustBalance = initialState.dust.balance(new Date());
+    logger.info(`Funded Wallet: ${initialDustBalance} tDUST`);
+    logger.info(`Funded Wallet: ${initialShieldedBalance} shielded tokens`);
+    logger.info(`Funded Wallet available coins: ${initialState.shielded.availableCoins.length}`);
+    logger.info('Available shielded coins:');
+    logger.info(inspect(initialState.shielded.availableCoins, { depth: null }));
+
+    sender = await utils.initWalletWithSeed(senderSeed, fixture);
+    const senderInitialState = await sender.wallet.waitForSyncedState();
+    const senderInitialAvailableUnshieldedCoins = senderInitialState.unshielded.availableCoins.length;
+
+    const outputsToCreate: CombinedTokenTransfer[] = [
+      {
+        type: 'shielded',
+        outputs: [
+          {
+            type: shieldedTokenRaw,
+            amount: output100,
+            receiverAddress: senderInitialState.shielded.address,
+          },
+          {
+            type: shieldedTokenRaw,
+            amount: output50,
+            receiverAddress: senderInitialState.shielded.address,
+          },
+          {
+            type: shieldedTokenRaw,
+            amount: output30,
+            receiverAddress: senderInitialState.shielded.address,
+          },
+        ],
+      },
+      {
+        type: 'unshielded',
+        outputs: [
+          {
+            amount: unshieldedAmount,
+            receiverAddress: senderInitialState.unshielded.address,
+            type: unshieldedTokenRaw,
+          },
+        ],
+      },
+    ];
+    await utils.waitForBlockAdvancement(fixture.getIndexerUri());
+    const txRecipe = await funded.wallet.transferTransaction(outputsToCreate, {
+      ttl: getTtl(),
+    });
+    const signedTxRecipe = await funded.wallet.signRecipe(txRecipe, funded.unshieldedKeystore.signDataAsync);
+    const finalizedTx = await funded.wallet.finalizeRecipe(signedTxRecipe);
+    const id = await funded.wallet.submitTransaction(finalizedTx);
+    logger.info('Transaction id: ' + id);
+    await utils.waitForFacadePendingClear(funded.wallet);
+    const finalState = await funded.wallet.waitForSyncedState();
+    expect(finalState.shielded.balances[shieldedTokenRaw]).toBe(
+      initialShieldedBalance - output100 - output50 - output30,
+    );
+    expect(finalState.shielded.pendingCoins.length).toBe(0);
+    const state = await utils.waitForUnshieldedCoinUpdate(sender.wallet, senderInitialAvailableUnshieldedCoins);
+
+    const nightUtxos = state.unshielded.availableCoins.filter(
+      (coin) => coin.meta.registeredForDustGeneration === false,
+    );
+    logger.info(`utxo length: ${nightUtxos.length}`);
+    logger.info(nightUtxos);
+    const dustRegistrationRecipe = await sender.wallet.registerNightUtxosForDustGeneration(
+      nightUtxos,
+      sender.unshieldedKeystore.getPublicKey(),
+      sender.unshieldedKeystore.signDataAsync,
+    );
+    logger.info('Dust registration recipe:');
+    logger.info(Buffer.from(dustRegistrationRecipe.transaction.serialize()).toString('hex'));
+    const finalizedDustTx = await sender.wallet.finalizeRecipe(dustRegistrationRecipe);
+    logger.info(Buffer.from(finalizedDustTx.serialize()).toString('hex'));
+    logger.info('Submitting dust registration transaction');
+    const dustRegistrationTxid = await sender.wallet.submitTransaction(finalizedDustTx);
+    logger.info(`Dust registration tx id: ${dustRegistrationTxid}`);
+
+    await utils.waitForStateAfterDustRegistration(sender.wallet, finalizedDustTx);
+    await utils.waitForDustBalance(sender.wallet);
+  }, timeout);
+
+  afterAll(async () => {
+    await funded.wallet.stop();
+    await sender.wallet.stop();
+  }, timeout);
+
+  test(
+    'shielded transfer uses lowest coin first',
+    async () => {
+      const output35 = 35_000_000n;
+      const receiver1Seed = randomBytes(32).toString('hex');
+
+      receiver1 = await utils.initWalletWithSeed(receiver1Seed, fixture);
+
+      const initialState = await sender.wallet.waitForSyncedState();
+      const initialShieldedBalance = initialState.shielded.balances[shieldedTokenRaw];
+      const initialDustBalance = initialState.dust.balance(new Date(Date.now() + 60 * 60 * 1000));
+      logger.info(initialState.shielded.balances);
+      logger.info(`Wallet 1: ${initialDustBalance} tDUST`);
+      logger.info(`Wallet 1 available coins: ${initialState.shielded.availableCoins.length}`);
+      logger.info(initialState.shielded.availableCoins);
+
+      const initialState2 = await receiver1.wallet.waitForSyncedState();
+      const initialDustBalance2 = initialState2.dust.balance(new Date());
+      logger.info(`Wallet 2: ${initialDustBalance2} tDUST`);
+      logger.info(`Wallet 2 available coins: ${initialState2.shielded.availableCoins.length}`);
+
+      const outputsToCreate: CombinedTokenTransfer[] = [
+        {
+          type: 'shielded',
+          outputs: [
+            {
+              type: shieldedTokenRaw,
+              amount: output35,
+              receiverAddress: initialState2.shielded.address,
+            },
+          ],
+        },
+      ];
+      const txRecipe = await sender.wallet.transferTransaction(outputsToCreate, {
+        ttl: getTtl(),
+      });
+      const finalizedTx = await sender.wallet.finalizeRecipe(txRecipe);
+      const txId = await sender.wallet.submitTransaction(finalizedTx);
+      logger.info('Transaction id: ' + txId);
+
+      const pendingState = await utils.waitForFacadePending(sender.wallet);
+      logger.info(`Wallet 1 available coins: ${pendingState.shielded.availableCoins.length}`);
+      expect(pendingState.shielded.availableCoins.length).toBeLessThan(initialState.shielded.availableCoins.length);
+      expect(pendingState.shielded.pendingCoins.length).toBeLessThanOrEqual(2);
+
+      await utils.waitForFacadePendingClear(sender.wallet);
+      const finalState = await sender.wallet.waitForSyncedState();
+      logger.info(`Wallet 1 available coins: ${finalState.shielded.availableCoins.length}`);
+      logger.info(`Wallet 1: ${finalState.shielded.balances[shieldedTokenRaw]} shielded tokens`);
+      logger.info(finalState.shielded.availableCoins);
+      expect(finalState.shielded.balances[shieldedTokenRaw]).toBe(initialShieldedBalance - output35);
+      expect(finalState.shielded.availableCoins.length).toBe(2); // Lowest available coin used up in transfer
+      expect(finalState.shielded.pendingCoins.length).toBe(0);
+      expect(finalState.shielded.availableCoins.length).toBe(2); // Second lowest coin (20M) is now lowest
+      expect(finalState.shielded.totalCoins.length).toBe(2);
+      // Top coin is untouched
+      expect(finalState.shielded.availableCoins.filter((c) => c.coin.value === 45000000n).length).toBe(1);
+
+      const finalState2 = await receiver1.wallet.waitForSyncedState();
+      logger.info(`Wallet 2 available coins: ${finalState2.shielded.availableCoins.length}`);
+      logger.info(`Wallet 2: ${finalState2.shielded.balances[shieldedTokenRaw]} shielded tokens`);
+      logger.info(finalState2.shielded.availableCoins);
+      expect(finalState2.shielded.balances[shieldedTokenRaw]).toBe(output35);
+
+      await receiver1.wallet.stop();
+    },
+    timeout,
+  );
+
+  test(
+    'shielded token transfer with lowest native coin',
+    async () => {
+      const output = 1n;
+
+      receiver1 = await utils.initWalletWithSeed(receiver1Seed, fixture);
+
+      const initialState = await sender.wallet.waitForSyncedState();
+      const initialBalance = initialState.shielded.balances[shieldedTokenRaw];
+      logger.info(initialState.shielded.balances);
+      logger.info(`Wallet 1: ${initialBalance}`);
+      logger.info(`Wallet 1 available coins: ${initialState.shielded.availableCoins.length}`);
+      logger.info(initialState.shielded.availableCoins);
+
+      const initialState2 = await receiver1.wallet.waitForSyncedState();
+      const initialBalance2 = initialState2.shielded.balances[shieldedTokenRaw];
+      logger.info(`Wallet 2: ${initialBalance2} shielded tokens`);
+      logger.info(`Wallet 2 available coins: ${initialState2.shielded.availableCoins.length}`);
+
+      const outputsToCreate: CombinedTokenTransfer[] = [
+        {
+          type: 'shielded',
+          outputs: [
+            {
+              type: shieldedTokenRaw,
+              amount: output,
+              receiverAddress: initialState2.shielded.address,
+            },
+          ],
+        },
+      ];
+      const txRecipe = await sender.wallet.transferTransaction(outputsToCreate, {
+        ttl: getTtl(),
+      });
+      const finalizedTx = await sender.wallet.finalizeRecipe(txRecipe);
+      const txId = await sender.wallet.submitTransaction(finalizedTx);
+      logger.info('Transaction id: ' + txId);
+
+      const pendingState = await utils.waitForFacadePending(sender.wallet);
+      // logger.info(utils.walletStateTrimmed(pendingState));
+      logger.info(`Wallet 1 available coins: ${pendingState.shielded.availableCoins.length}`);
+      expect(pendingState.shielded.balances[shieldedTokenRaw]).toBeLessThan(initialBalance);
+      expect(pendingState.shielded.availableCoins.length).toBeLessThan(initialState.shielded.availableCoins.length);
+      expect(pendingState.shielded.pendingCoins.length).toBeLessThanOrEqual(2);
+      expect(pendingState.shielded.totalCoins.length).toBe(initialState.shielded.totalCoins.length);
+
+      await utils.waitForFacadePendingClear(sender.wallet);
+      const finalState = await sender.wallet.waitForSyncedState();
+      logger.info(`Wallet 1 available coins: ${finalState.shielded.availableCoins.length}`);
+      logger.info(`Wallet 1 shielded tokens: ${finalState.shielded.balances[shieldedTokenRaw]}`);
+      logger.info(finalState.shielded.availableCoins);
+      expect(finalState.shielded.balances[shieldedTokenRaw]).toBe(initialBalance - output);
+      expect(finalState.shielded.availableCoins.length).toBe(initialState.shielded.availableCoins.length);
+      expect(finalState.shielded.totalCoins.length).toBe(initialState.shielded.totalCoins.length);
+      // Top coin is untouched
+      expect(finalState.shielded.availableCoins.filter((c) => c.coin.value === 100_000_000n).length).toBe(1);
+
+      const finalState2 = await receiver1.wallet.waitForSyncedState();
+      logger.info(`Wallet 2: ${finalState2.shielded.balances[shieldedTokenRaw]} shielded tokens`);
+      expect(finalState2.shielded.balances[shieldedTokenRaw]).toBe(output);
+      await receiver1.wallet.stop();
+    },
+    timeout,
+  );
+
+  test(
+    'Token transfer involving multiple token types and recipients in one transaction',
+    async () => {
+      const nativeTokenOutput = 1n;
+      const receiver1Seed = randomBytes(32).toString('hex');
+      const receiver2Seed = randomBytes(32).toString('hex');
+      const receiver3Seed = randomBytes(32).toString('hex');
+
+      receiver1 = await utils.initWalletWithSeed(receiver1Seed, fixture);
+      receiver2 = await utils.initWalletWithSeed(receiver2Seed, fixture);
+      receiver3 = await utils.initWalletWithSeed(receiver3Seed, fixture);
+
+      const initialState = await sender.wallet.waitForSyncedState();
+      const initialBalance = initialState.shielded.balances[shieldedTokenRaw];
+      logger.info(initialState.shielded.balances);
+      logger.info(`Wallet 1: ${initialBalance}`);
+      logger.info(`Wallet 1 available coins: ${initialState.shielded.availableCoins.length}`);
+      logger.info(initialState.shielded.availableCoins);
+
+      const initialState2 = await receiver1.wallet.waitForSyncedState();
+      const initialBalance2 = initialState2.shielded.balances[shieldedTokenRaw];
+      logger.info(`Wallet 2: ${initialBalance2} shielded tokens`);
+      logger.info(`Wallet 2 available coins: ${initialState2.shielded.availableCoins.length}`);
+
+      const initialState3 = await receiver2.wallet.waitForSyncedState();
+      const initialBalance3 = initialState3.shielded.balances[shieldedTokenRaw];
+      logger.info(`Wallet 3: ${initialBalance3} shielded tokens`);
+      logger.info(`Wallet 3 available coins: ${initialState3.shielded.availableCoins.length}`);
+
+      const initialState4 = await receiver3.wallet.waitForSyncedState();
+      const initialBalance4 = initialState4.shielded.balances[shieldedTokenRaw];
+      logger.info(`Wallet 4: ${initialBalance4} shielded tokens`);
+      logger.info(`Wallet 4 available coins: ${initialState4.shielded.availableCoins.length}`);
+
+      const outputsToCreate: CombinedTokenTransfer[] = [
+        {
+          type: 'shielded',
+          outputs: [
+            {
+              type: shieldedTokenRaw,
+              amount: nativeTokenOutput,
+              receiverAddress: initialState2.shielded.address,
+            },
+            {
+              type: shieldedTokenRaw,
+              amount: nativeTokenOutput,
+              receiverAddress: initialState3.shielded.address,
+            },
+            {
+              type: shieldedTokenRaw,
+              amount: nativeTokenOutput,
+              receiverAddress: initialState4.shielded.address,
+            },
+          ],
+        },
+      ];
+      const txRecipe = await sender.wallet.transferTransaction(outputsToCreate, {
+        ttl: getTtl(),
+      });
+      const finalizedTx = await sender.wallet.finalizeRecipe(txRecipe);
+      const txId = await sender.wallet.submitTransaction(finalizedTx);
+      logger.info('Transaction id: ' + txId);
+
+      const pendingState = await utils.waitForFacadePending(sender.wallet);
+      logger.info(`Wallet 1 available coins: ${pendingState.shielded.availableCoins.length}`);
+      expect(pendingState.shielded.balances[shieldedTokenRaw]).toBeLessThan(initialBalance);
+      expect(pendingState.shielded.availableCoins.length).toBeLessThan(initialState.shielded.availableCoins.length);
+      expect(pendingState.shielded.pendingCoins.length).toBeLessThanOrEqual(2);
+      expect(pendingState.shielded.totalCoins.length).toBe(initialState.shielded.totalCoins.length);
+
+      await utils.waitForFacadePendingClear(sender.wallet);
+      const finalState = await sender.wallet.waitForSyncedState();
+      logger.info(`Wallet 1 available coins: ${finalState.shielded.availableCoins.length}`);
+      logger.info(`Wallet 1: ${finalState.shielded.balances[shieldedTokenRaw]} shielded tokens`);
+      logger.info(finalState.shielded.availableCoins);
+      expect(finalState.shielded.balances[shieldedTokenRaw]).toBe(initialBalance - nativeTokenOutput * 3n);
+      expect(finalState.shielded.availableCoins.length).toBe(initialState.shielded.availableCoins.length);
+      expect(finalState.shielded.totalCoins.length).toBe(initialState.shielded.totalCoins.length);
+      // Top coin is untouched
+      expect(finalState.shielded.availableCoins.filter((c) => c.coin.value === 100_000_000n).length).toBe(1);
+
+      const finalState2 = await receiver1.wallet.waitForSyncedState();
+      logger.info(`Wallet 2 available coins: ${finalState2.shielded.availableCoins.length}`);
+      logger.info(`Wallet 2: ${finalState2.shielded.balances[shieldedTokenRaw]} shielded tokens`);
+      logger.info(finalState2.shielded.availableCoins);
+      expect(finalState2.shielded.balances[shieldedTokenRaw]).toBe(nativeTokenOutput);
+
+      const finalState3 = await receiver2.wallet.waitForSyncedState();
+      logger.info(`Wallet 3 available coins: ${finalState3.shielded.availableCoins.length}`);
+      logger.info(`Wallet 3: ${finalState3.shielded.balances[shieldedTokenRaw]} shielded tokens`);
+      logger.info(finalState3.shielded.availableCoins);
+      expect(finalState3.shielded.balances[shieldedTokenRaw]).toBe(nativeTokenOutput);
+      const finalState4 = await receiver3.wallet.waitForSyncedState();
+
+      logger.info(`Wallet 4 available coins: ${finalState4.shielded.availableCoins.length}`);
+      logger.info(`Wallet 4: ${finalState4.shielded.balances[shieldedTokenRaw]} shielded tokens`);
+      logger.info(finalState4.shielded.availableCoins);
+      expect(finalState4.shielded.balances[shieldedTokenRaw]).toBe(nativeTokenOutput);
+
+      await receiver1.wallet.stop();
+      await receiver2.wallet.stop();
+      await receiver3.wallet.stop();
+    },
+    timeout,
+  );
+
+  test(
+    'Should error when trying to make transaction with wallet containing no Dust',
+    async () => {
+      const output10 = 10_000_000n;
+      receiver1 = await utils.initWalletWithSeed(receiver1Seed, fixture);
+      const initialState = await receiver1.wallet.waitForSyncedState();
+      logger.info(initialState.shielded.balances);
+      logger.info(`Wallet receiver1 available coins: ${initialState.shielded.availableCoins.length}`);
+      logger.info(`Wallet receiver1 dust coins: ${initialState.dust.balance(new Date())}`);
+      logger.info(`Wallet receiver1 available shielded tokens: ${initialState.shielded.balances[shieldedTokenRaw]}`);
+      const outputsToCreate: CombinedTokenTransfer[] = [
+        {
+          type: 'shielded',
+          outputs: [
+            {
+              type: shieldedTokenRaw,
+              amount: output10,
+              receiverAddress: initialState.shielded.address,
+            },
+          ],
+        },
+      ];
+      await expect(
+        receiver1.wallet.transferTransaction(outputsToCreate, {
+          ttl: getTtl(),
+        }),
+      ).rejects.toThrow('Insufficient funds');
+      await receiver1.wallet.stop();
+    },
+    timeout,
+  );
+});

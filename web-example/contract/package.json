@@ -6,6 +6,7 @@
     "@midnight-ntwrk/compact-runtime": "0.21.0",
     "@midnight-ntwrk/midnight-js-contracts": "5.0.1",
     "@midnight-ntwrk/midnight-js-protocol": "5.0.1",
-    "@midnight-ntwrk/midnight-js-types": "5.0.1"
+    "@midnight-ntwrk/midnight-js-types": "5.0.1",
+    "assert": "2.1.0"
   }
 }

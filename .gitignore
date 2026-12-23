@@ -1,17 +1,19 @@
-# The modified midnight-wallet and the example are kept here, and nothing else.
+# The modified midnight-wallet and the two examples are kept here, and nothing else.
 /*
 !/.gitignore
 !/README.md
-!/example
 !/midnight-wallet
+!/terminal-cli-example
+!/web-example
 
 node_modules
 dist
 dist-*
 .DS_Store
 
-# Results of runs, wallets' state and the fetched proving keys
-/example/reports
-/example/state
-/example/web/public/keys
-/example/contract/passport/managed/keys/*.prover
+# A wallet's words
+/terminal-cli-example/.env
+
+# The fetched proving keys
+/web-example/web/public/keys
+/web-example/contract/passport/managed/keys/*.prover

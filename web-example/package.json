@@ -1,0 +1,28 @@
+{
+  "name": "umbra-midnight-wallet-web-example",
+  "private": true,
+  "type": "module",
+  "description": "A web page that runs ../midnight-wallet on a deployed UmbraDB",
+  "scripts": {
+    "wallet": "cd ../midnight-wallet && yarn install && yarn turbo run dist --filter=@midnightntwrk/wallet-sdk-umbradb-sync --filter=@midnightntwrk/wallet-sdk",
+    "build": "vite build web",
+    "preview": "vite preview web",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json"
+  },
+  "dependencies": {
+    "@midnightntwrk/ledger-v8": "file:../midnight-wallet/node_modules/@midnightntwrk/ledger-v8",
+    "@midnightntwrk/ledger-v9": "file:../midnight-wallet/node_modules/@midnightntwrk/ledger-v9",
+    "@midnightntwrk/wallet-sdk": "file:../midnight-wallet/packages/wallet-sdk",
+    "@midnightntwrk/wallet-sdk-umbradb-sync": "file:../midnight-wallet/packages/umbradb-sync",
+    "@scure/bip39": "2.4.0",
+    "buffer": "file:../midnight-wallet/node_modules/buffer",
+    "effect": "file:../midnight-wallet/node_modules/effect",
+    "rxjs": "file:../midnight-wallet/node_modules/rxjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vite-plugin-wasm": "3.6.0"
+  }
+}

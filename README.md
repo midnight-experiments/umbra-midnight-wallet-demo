@@ -8,7 +8,8 @@ into your own project.
 | Folder | What it is |
 |---|---|
 | `midnight-wallet` | The modified midnight-wallet |
-| `example` | A web page that uses it, live at https://preprod.midnight-wallet.umbradb.com |
+| `terminal-cli-example` | Syncs a wallet in the console and shows its balances: one short file |
+| `web-example` | A web page that uses it, live at https://preprod.midnight-wallet.umbradb.com |
 
 ## What is modified
 
@@ -45,4 +46,4 @@ const umbra = umbraWallet(connection);
 ```
 
 `midnight-wallet/packages/umbradb-sync/README.md` shows the whole wallet: starting it, saving and restoring it, and every
-option. `example/README.md` shows the page and a sync on the command line.
+option. Each example has a README too.

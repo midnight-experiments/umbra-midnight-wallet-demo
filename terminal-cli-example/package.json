@@ -1,0 +1,15 @@
+{
+  "name": "umbra-midnight-wallet-terminal-cli-example",
+  "private": true,
+  "type": "module",
+  "description": "Syncs a wallet with ../midnight-wallet from a deployed UmbraDB and shows its balances",
+  "scripts": {
+    "wallet": "cd ../midnight-wallet && yarn install && yarn turbo run dist --filter=@midnightntwrk/wallet-sdk-umbradb-sync --filter=@midnightntwrk/wallet-sdk",
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "@midnightntwrk/wallet-sdk": "file:../midnight-wallet/packages/wallet-sdk",
+    "@midnightntwrk/wallet-sdk-umbradb-sync": "file:../midnight-wallet/packages/umbradb-sync",
+    "@scure/bip39": "2.4.0"
+  }
+}

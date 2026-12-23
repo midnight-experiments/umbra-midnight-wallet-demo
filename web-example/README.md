@@ -1,14 +1,17 @@
-# Example: a wallet in a web page
+# Web example
 
-A page, and a sync on the command line, that run `../midnight-wallet` on the deployed UmbraDB of Preprod,
-`https://preprod.umbradb.com`, and midnight-wallet as it is on the midnight-indexer next to it.
+A page that runs `../midnight-wallet` on the deployed UmbraDB of Preprod, `https://preprod.umbradb.com`, and midnight-wallet
+as it is on the midnight-indexer next to it. It is live at https://preprod.midnight-wallet.umbradb.com.
 
-Once, in this folder:
+`package.json` takes the wallet from `../midnight-wallet`: `@midnightntwrk/wallet-sdk-umbradb-sync`, the package that is
+added there, and `@midnightntwrk/wallet-sdk`. The libraries that both sides have to share, such as the ledger, come from
+there too.
+
+Once, in this folder, with Node 24 and yarn:
 
 ```bash
-(cd ../midnight-wallet && yarn install)
-(cd ../midnight-wallet && yarn turbo run dist --filter=@midnightntwrk/wallet-sdk-umbradb-sync --filter=@midnightntwrk/wallet-sdk)
-ln -s ../midnight-wallet/node_modules node_modules
+npm run wallet      # installs and builds ../midnight-wallet
+npm install
 ```
 
 ## The page
@@ -22,16 +25,16 @@ whole. The look is the Midnight design system's (`web/design/README.md`).
 node web/fetch-keys.mjs      # once: the public proving keys, into web/public/keys
 (cd contract && npm ci --ignore-scripts)      # once: midnight-js, for the deposits into a Passport
 contract/passport/build.sh      # once: the keys of those deposits (`compact update 0.36.1` first)
-cd web && ../../midnight-wallet/node_modules/.bin/vite build      # writes web/dist
+npm run build      # writes web/dist
 ```
 
-To try it on this machine, in `web`: `preprod.umbradb.com` answers the pages on its list alone, so the preview server
+To try it on this machine: `preprod.umbradb.com` answers the pages on its list alone, so the preview server
 passes the page's requests on to it under `/umbradb`.
 
 ```bash
 export VITE_UMBRADB_URL=http://127.0.0.1:10870/umbradb
-../../midnight-wallet/node_modules/.bin/vite build --outDir dist-local
-../../midnight-wallet/node_modules/.bin/vite preview --outDir dist-local --port 10870
+npm run build -- --outDir dist-local
+npm run preview -- --outDir dist-local --port 10870
 ```
 
 It sends on Preprod without a second question. The words go from the form to the wallet's worker and are not stored; "Save in
@@ -73,27 +76,3 @@ key: the owner finds the coin through it.
 `PUPPETEER=<folder of puppeteer-core> node web/check.mjs <url> <file with the words, or "new"> start send-shielded=25 …`
 drives the page in the installed Chrome. The desktop app's own browser pane does not start the SDK's proof workers: sends
 fail there, everything else works.
-
-## The sync on the command line
-
-Only reads. It runs in this folder, on Node 24:
-
-```bash
-UMBRA_EMPTY=1 node src/launch.ts sync                    # a new, empty wallet
-UMBRA_MNEMONIC="$words" node src/launch.ts sync          # your own; the words are taken out of the environment at once
-UMBRA_KIND=reference UMBRA_DUST_MODE=events UMBRA_MNEMONIC="$words" node src/launch.ts sync   # on the midnight-indexer
-```
-
-It prints times, bytes and requests, and writes `reports/<UMBRA_LABEL>.json` (`sync` without a label). A report holds no
-key, no mnemonic, no coin nonce, no position and no nullifier. `src/launch.ts` loads the call log before anything else and
-refuses every host but the wallet's own servers; the midnight-indexer gets at most 4 requests at a time and 10 a second.
-
-| Setting | What it does |
-|---|---|
-| `UMBRA_URL` | Another UmbraDB than `https://preprod.umbradb.com` |
-| `UMBRA_FOLLOW_SECONDS` | Goes on following the chain after the sync |
-| `UMBRA_SAVE`, `UMBRA_SAVED` | Saves the wallet to a file, starts from one |
-| `UMBRA_HISTORY_BEFORE=1` | Reads the history from before the wallet's first sync too |
-
-`node src/run/compare.ts <label> <label>` holds the balances, coins and history of two reports against each other. Give both
-syncs the same `UMBRA_DIGEST_KEY` (32 bytes of hex) and the same `UMBRA_DUST_AT` (a time).

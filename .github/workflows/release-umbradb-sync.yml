@@ -1,0 +1,118 @@
+name: Release umbradb-sync
+
+# Publishes the package midnight-wallet/packages/umbradb-sync as a file of a GitHub release.
+#
+# Push a tag `umbradb-sync-<version>`, where <version> is the one in the package's package.json, on a commit of `main`.
+# A manual run does everything except publish; its file is the run's artifact.
+
+on:
+  push:
+    tags: ['umbradb-sync-*']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-umbradb-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PACKAGE: '@midnightntwrk/wallet-sdk-umbradb-sync'
+
+jobs:
+  package:
+    name: Test and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: midnight-wallet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the tag's commit is looked up on main
+
+      - name: Check the tag
+        if: github.event_name == 'push'
+        run: |
+          VERSION=$(jq -r .version packages/umbradb-sync/package.json)
+          if [ "$GITHUB_REF_NAME" != "umbradb-sync-$VERSION" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but the package's version is $VERSION: the tag has to be umbradb-sync-$VERSION."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The tagged commit is not on main."
+            exit 1
+          fi
+
+      # No cache: a release is built from the lock file and the tagged commit alone.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: midnight-wallet/.nvmrc
+          package-manager-cache: false
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Install
+        run: yarn install --immutable
+
+      - name: Build
+        run: yarn turbo run dist:publish publint --filter="$PACKAGE"
+
+      # Before the tests, so nothing they write can reach the file. `publish` still waits for them.
+      - name: Pack
+        working-directory: midnight-wallet/packages/umbradb-sync
+        run: |
+          mkdir "$RUNNER_TEMP/release"
+          npm pack --pack-destination "$RUNNER_TEMP/release"
+          sha256sum "$RUNNER_TEMP"/release/*.tgz
+
+      - name: Install the file in an empty project
+        run: |
+          mkdir "$RUNNER_TEMP/project" && cd "$RUNNER_TEMP/project"
+          npm init -y > /dev/null
+          npm install "$RUNNER_TEMP"/release/*.tgz
+          node --input-type=module -e "
+            const { connect, umbraWallet } = await import(process.env.PACKAGE);
+            if (typeof connect !== 'function' || typeof umbraWallet !== 'function') throw new Error('an export is missing');
+            console.log('the packed file installs and loads');
+          "
+
+      - name: Test
+        run: yarn turbo run typecheck lint test:unit --filter="$PACKAGE"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: umbradb-sync
+          path: ${{ runner.temp }}/release/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: package
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: umbradb-sync
+          path: release
+
+      # Projects pin the file by its hash, so a published file is never replaced: this fails when the release exists.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          FILE=$(basename release/*.tgz)
+          NOTES="Install it with \`npm install $GITHUB_SERVER_URL/$GH_REPO/releases/download/$TAG/$FILE\`"
+          case "$TAG" in umbradb-sync-*-*) PRE=--prerelease ;; *) PRE= ;; esac
+          gh release create "$TAG" "release/$FILE" --verify-tag --title "umbradb-sync ${TAG#umbradb-sync-}" --notes "$NOTES" --generate-notes $PRE

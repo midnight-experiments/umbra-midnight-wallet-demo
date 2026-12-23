@@ -1,5 +1,6 @@
-# The modified midnight-wallet and the two examples are kept here, and nothing else.
+# The modified midnight-wallet, the two examples and the release workflow are kept here, and nothing else.
 /*
+!/.github
 !/.gitignore
 !/README.md
 !/midnight-wallet

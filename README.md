@@ -1,49 +1,57 @@
 # midnight-wallet on UmbraDB
 
-`midnight-wallet` in this repository is a modified version of
-[midnight-wallet](https://github.com/midnightntwrk/midnight-wallet). Its unshielded, shielded and Dust wallets sync from an
-[UmbraDB](https://github.com/midnightntwrk/umbradb) server instead of a midnight-indexer. The folder is complete: copy it
-into your own project.
+A Midnight wallet normally gets its coins and balances from a midnight-indexer. This repository has a version of
+[midnight-wallet](https://github.com/midnightntwrk/midnight-wallet) that gets them from an
+[UmbraDB](https://github.com/midnightntwrk/umbradb) server instead.
+
+Try it in the browser: https://preprod.midnight-wallet.umbradb.com
 
 | Folder | What it is |
 |---|---|
-| `midnight-wallet` | The modified midnight-wallet |
-| `terminal-cli-example` | Syncs a wallet in the console and shows its balances: one short file |
-| `web-example` | A web page that uses it, live at https://preprod.midnight-wallet.umbradb.com |
+| `midnight-wallet` | The official midnight-wallet plus one new package, `umbradb-sync`, which syncs the wallet from UmbraDB |
+| `terminal-cli-example` | A small console program: syncs your wallet and prints its balances |
+| `web-example` | The web page behind the link above |
 
-## What is modified
+## Run the terminal example
 
-One package is added, `midnight-wallet/packages/umbradb-sync`. Every other package is midnight-wallet's own, from its `main`
-at `28f2fa05`. The folder holds the same files as the branch
-[`00097-umbradb-sync`](https://github.com/midnightntwrk/midnight-wallet/tree/00097-umbradb-sync) at `ac15503e`.
-
-## Use it in your project
-
-Node 24 and yarn. Copy the folder, build the package once, and install it next to the published SDK:
+You need Node 24 and yarn. It uses the Preprod network and sends no transactions.
 
 ```bash
-cp -R midnight-wallet <your project>/midnight-wallet
-cd <your project>/midnight-wallet
-yarn install
-yarn turbo run dist:publish --filter=@midnightntwrk/wallet-sdk-umbradb-sync
-(cd packages/umbradb-sync && npm pack)
+git clone https://github.com/midnight-experiments/umbra-midnight-wallet-poc.git
+cd umbra-midnight-wallet-poc/terminal-cli-example
 
-cd ..
-npm install ./midnight-wallet/packages/umbradb-sync/midnightntwrk-wallet-sdk-umbradb-sync-0.0.1.tgz @midnightntwrk/wallet-sdk
+npm run wallet      # installs and builds the midnight-wallet folder
+npm install
+MNEMONIC_WALLET="your wallet words" npm start
 ```
 
-Then connect to a deployed UmbraDB:
+## Use it in your own project
 
-```typescript
-import { connect, umbraWallet } from '@midnightntwrk/wallet-sdk-umbradb-sync';
+1. Copy the `midnight-wallet` folder into your project and build the new package:
 
-const connection = await connect({
-  umbradbUrl: 'https://preprod.umbradb.com',
-  nodeRpcUrl: 'https://rpc.preprod.shielded.tools',
-  networkId: 'preprod',
-});
-const umbra = umbraWallet(connection);
-```
+   ```bash
+   cd midnight-wallet
+   yarn install
+   yarn turbo run dist:publish --filter=@midnightntwrk/wallet-sdk-umbradb-sync
+   (cd packages/umbradb-sync && npm pack)
+   cd ..
+   ```
 
-`midnight-wallet/packages/umbradb-sync/README.md` shows the whole wallet: starting it, saving and restoring it, and every
-option. Each example has a README too.
+2. Install it together with the official wallet SDK from npm:
+
+   ```bash
+   npm install ./midnight-wallet/packages/umbradb-sync/midnightntwrk-wallet-sdk-umbradb-sync-0.0.1.tgz @midnightntwrk/wallet-sdk
+   ```
+
+3. Connect to an UmbraDB server and start the wallet from that connection.
+   [`terminal-cli-example/index.mjs`](terminal-cli-example/index.mjs) is a complete program to copy from, and the
+   [package's README](midnight-wallet/packages/umbradb-sync/README.md) explains saving a wallet, the options, and what each
+   server learns about it.
+
+## Differences from the official midnight-wallet
+
+- **Added:** the package [`midnight-wallet/packages/umbradb-sync`](midnight-wallet/packages/umbradb-sync).
+- **Unchanged:** the code of every other package. It is the official `main` branch at commit `28f2fa05`.
+
+The same code is on the [`00097-umbradb-sync`](https://github.com/midnightntwrk/midnight-wallet/tree/00097-umbradb-sync)
+branch of the official repository.

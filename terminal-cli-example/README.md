@@ -1,7 +1,7 @@
 # Terminal example
 
-Starts a wallet in the console, syncs it from the deployed UmbraDB of Preprod, `https://preprod.umbradb.com`, shows its
-balances, and ends. It sends nothing. All of it is `index.mjs`.
+A console program that syncs your Preprod wallet from UmbraDB (`https://preprod.umbradb.com`), prints its addresses and
+balances, and exits. It sends no transactions. All the code is in `index.mjs`.
 
 Once, in this folder, with Node 24 and yarn:
 

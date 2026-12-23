@@ -1,11 +1,8 @@
 # Web example
 
-A page that runs `../midnight-wallet` on the deployed UmbraDB of Preprod, `https://preprod.umbradb.com`, and midnight-wallet
-as it is on the midnight-indexer next to it. It is live at https://preprod.midnight-wallet.umbradb.com.
-
-`package.json` takes the wallet from `../midnight-wallet`: `@midnightntwrk/wallet-sdk-umbradb-sync`, the package that is
-added there, and `@midnightntwrk/wallet-sdk`. The libraries that both sides have to share, such as the ledger, come from
-there too.
+A web page where you create or open a Midnight wallet on Preprod. Each wallet can sync in one of two ways: from UmbraDB, with
+the `../midnight-wallet` folder of this repository, or from the midnight-indexer, as the official midnight-wallet does. The
+page is live at https://preprod.midnight-wallet.umbradb.com.
 
 Once, in this folder, with Node 24 and yarn:
 
